@@ -1,0 +1,102 @@
+Path 28: VIOLATED Setup Check with Pin u_mercury_noram/u_mercury_dpu/u_dpu_regbank/rbank_reg_13__30_/CP
+Endpoint:   u_mercury_noram/u_mercury_dpu/u_dpu_regbank/rbank_reg_13__30_/D (^) checked with  leading edge of 'clk'
+Beginpoint: gov_uniprocessor_i                                              (^) triggered by  leading edge of 'VCLK'
+Path Groups: {in2reg}
+Retime Analysis { Data Path-Slew Spatial(CS) SOCV(Ultra)-Corr RC SI WP GS }
+Retime SOCV Analysis { Distance(um) : 877.897 }
+                               NSigma           |  Mean |  Sigma |  Stddev
+Other End Arrival Time          0.564 (-3.00S)  |  0.583 |  0.006 |  0.006
+- Setup                         0.016 (+3.00S)  |  0.015 |  0.000 |  0.000
++ Phase Shift                   0.714
++ CPPR Adjustment               0.000 (+3.00S)  |  0.000 |  0.000 |  0.000
+- Uncertainty                   0.052
+= Required Time                 1.210 (-3.00S)  |  1.229 |  0.006 |  0.006
+- Arrival Time                  1.261 (+3.00S)  |  1.249 |  0.004 |  0.004
+= Slack Time                   -0.042 (-3.00S)  | -0.019 |  0.008 |  0.008
+= Slack Time(original)         -0.068 (-3.00S)  | -0.045 |  0.008 |  0.008
+     Clock Rise Edge                      0.000
+     + Input Delay                        0.357
+     + Drive Adjustment                   0.004
+     + Network Insertion Delay            0.600
+     = Beginpoint Arrival Time            0.961 (+3.00S)  |  0.961 |  0.000 |  0.000
+     Timing Path:
+      -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+      Instance                                                                         Cell                    Arc                   Fanout  Load   Retime  Incr   Retime  Retime  Arrival  Total Derate  Voltage  Pin
+                                                                                                                                                    Slew    Delay  Delay   Delay   Time                            Location
+                                                                                                                                                    Mean           Sigma   Mean
+      -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+      -                                                                                -                       gov_uniprocessor_i ^  1       0.001  0.006   -      -       -       0.961    -             0.720    (127.13, 724.35)
+      gov_uniprocessor_i_Idiobuff                                                      BUFFD4BWP16P90CPDLVT    -                     1       0.001  0.006   0.000  0.000   0.000   0.961     1.000:1.000  0.720    (128.32, 721.41)
+      gov_uniprocessor_i_Idiobuff                                                      BUFFD4BWP16P90CPDLVT    I ^ -> Z ^            -       0.010  0.014   0.000  0.001   0.022   0.985     1.000:1.000  0.720    (128.66, 721.47)
+      u_mercury_noram/u_mercury_dpu/u_dpu_cp/FE_OCPC95196_gov_uniprocessor_i_Ndiobuff  INVD10BWP16P90CPDLVT    -                     1       0.010  0.016   0.000  0.000   0.004   0.989     1.000:1.000  0.720    (132.35, 701.25)
+      u_mercury_noram/u_mercury_dpu/u_dpu_cp/FE_OCPC95196_gov_uniprocessor_i_Ndiobuff  INVD10BWP16P90CPDLVT    I ^ -> ZN v           -       0.030  0.012   0.000  0.000   0.011   1.001     1.000:1.000  0.720    (132.77, 701.12)
+      u_mercury_noram/u_mercury_dpu/u_dpu_cp/FE_OCPC95197_gov_uniprocessor_i_Ndiobuff  INVD12BWP20P90CPDLVT    -                     1       0.030  0.049   0.004  0.002   0.026   1.029     1.000:1.000  0.720    (148.97, 602.82)
+      u_mercury_noram/u_mercury_dpu/u_dpu_cp/FE_OCPC95197_gov_uniprocessor_i_Ndiobuff  INVD12BWP20P90CPDLVT    I v -> ZN ^           -       0.029  0.021   0.000  0.001   0.017   1.046     1.000:1.000  0.720    (149.19, 602.62)
+      u_mercury_noram/u_mercury_dpu/u_dpu_cp/U2433                                     AOI211D3BWP16P90CPDLVT  -                     2       0.029  0.046   0.004  0.001   0.022   1.070     1.000:1.000  0.720    (170.93, 489.98)
+      u_mercury_noram/u_mercury_dpu/u_dpu_cp/U2433                                     AOI211D3BWP16P90CPDLVT  A1 ^ -> ZN v          -       0.003  0.027   0.000  0.001   0.030   1.101     1.000:1.000  0.720    (171.44, 489.73)
+      u_mercury_noram/u_mercury_dpu/u_dpu_cp/u_cell_3934087                            ND2D4BWP16P90CPDLVT     -                     1       0.003  0.027   0.000  0.000   0.000   1.101     1.000:1.000  0.720    (170.73, 489.41)
+      u_mercury_noram/u_mercury_dpu/u_dpu_cp/u_cell_3934087                            ND2D4BWP16P90CPDLVT     A2 v -> ZN ^          -       0.005  0.012   0.000  0.001   0.014   1.115     1.000:1.000  0.720    (170.50, 489.34)
+      u_mercury_noram/u_mercury_dpu/u_dpu_dp/FE_OFC41506_mrc_data_wr_30                INVD8BWP16P90CPDLVT     -                     1       0.005  0.012   0.000  0.000   0.000   1.115     1.000:1.000  0.720    (170.24, 488.77)
+      u_mercury_noram/u_mercury_dpu/u_dpu_dp/FE_OFC41506_mrc_data_wr_30                INVD8BWP16P90CPDLVT     I ^ -> ZN v           -       0.015  0.010   0.000  0.000   0.009   1.124     1.000:1.000  0.720    (170.59, 488.58)
+      u_mercury_noram/u_mercury_dpu/u_dpu_dp/FE_OFC99991_mrc_data_wr_30                INVD14BWP20P90CPDLVT    -                     1       0.015  0.016   0.000  0.000   0.006   1.130     1.000:1.000  0.720    (193.43, 478.40)
+      u_mercury_noram/u_mercury_dpu/u_dpu_dp/FE_OFC99991_mrc_data_wr_30                INVD14BWP20P90CPDLVT    I v -> ZN ^           -       0.031  0.010   0.000  0.000   0.009   1.139     1.000:1.000  0.720    (193.62, 478.27)
+      u_mercury_noram/u_mercury_dpu/u_dpu_dp/U3439                                     IOA21D4BWP16P90CPDLVT   -                     1       0.031  0.049   0.013  0.002   0.025   1.165     1.000:1.000  0.720    (262.84, 387.39)
+      u_mercury_noram/u_mercury_dpu/u_dpu_dp/U3439                                     IOA21D4BWP16P90CPDLVT   A1 ^ -> ZN ^          -       0.007  0.014   0.000  0.001   0.041   1.207     1.000:1.000  0.720    (263.48, 387.46)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/FE_OCPC95193_rf_wr_data_w1_wr_30     BUFFD10BWP16P90CPDLVT   -                     3       0.007  0.014   0.000  0.000   0.001   1.207     1.000:1.000  0.720    (264.65, 388.48)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/FE_OCPC95193_rf_wr_data_w1_wr_30     BUFFD10BWP16P90CPDLVT   I ^ -> Z ^            -       0.023  0.013   0.000  0.000   0.023   1.230     1.000:1.000  0.720    (265.44, 388.42)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/U10134                               ND2D1BWP16P90CPDLVT     -                     19      0.023  0.016   0.000  0.000   0.004   1.234     1.000:1.000  0.720    (274.08, 384.45)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/U10134                               ND2D1BWP16P90CPDLVT     A1 ^ -> ZN v          -       0.001  0.019   0.000  0.001   0.018   1.253     1.000:1.000  0.720    (274.01, 384.32)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/U10135                               OAI21D2BWP16P90CPDLVT   -                     1       0.001  0.019   0.000  0.000   0.000   1.253     1.000:1.000  0.720    (274.31, 382.78)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/U10135                               OAI21D2BWP16P90CPDLVT   B v -> ZN ^           -       0.001  0.008   0.000  0.001   0.008   1.261     1.000:1.000  0.720    (274.28, 382.66)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/rbank_reg_13__30_                    SDFQD1BWP20P90CPDLVT    -                     1       0.001  0.008   0.000  0.000   0.000   1.261     1.000:1.000  0.720    (274.35, 382.27)
+      -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+     Clock Rise Edge                      0.000
+     + Drive Adjustment                   0.002
+     = Beginpoint Arrival Time            0.002 (-3.00S)  |  0.002 |  0.000 |  0.000
+     Other End Path:
+      -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+      Instance                                                                                    Cell                    Arc          Fanout  Load   Retime  Incr   Retime  Retime  Arrival  Total Derate  Voltage  Pin
+                                                                                                                                                      Slew    Delay  Delay   Delay   Time                            Location
+                                                                                                                                                      Mean           Sigma   Mean
+      -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+      -                                                                                           -                       clk ^        1       0.002  0.003   -      -       -       0.002    -             0.720    (6.17, 724.35)
+      clk_Iciokbuff                                                                               DCCKBD6BWP16P90CPDLVT   -            1       0.002  0.003   0.000  0.000   0.000   0.002     1.000:1.000  0.720    (6.26, 722.50)
+      clk_Iciokbuff                                                                               DCCKBD6BWP16P90CPDLVT   I ^ -> Z ^   -       0.036  0.016   0.000  0.001   0.017   0.017     0.945:0.998  0.720    (6.88, 722.56)
+      CTS_cfh_inv_00001                                                                           DCCKND16BWP16P90CPDLVT  -            1       0.036  0.057   0.000  0.002   0.025   0.039     1.000:1.000  0.720    (10.73, 532.54)
+      CTS_cfh_inv_00001                                                                           DCCKND16BWP16P90CPDLVT  I ^ -> ZN v  -       0.038  0.022   0.000  0.000   0.019   0.057     0.945:0.998  0.720    (9.68, 532.48)
+      CTS_cfh_inv_00002                                                                           DCCKND16BWP16P90CPDLVT  -            1       0.038  0.055   0.000  0.002   0.024   0.080     1.000:1.000  0.720    (59.20, 382.78)
+      CTS_cfh_inv_00002                                                                           DCCKND16BWP16P90CPDLVT  I v -> ZN ^  -       0.053  0.021   0.000  0.000   0.015   0.094     0.945:0.998  0.720    (60.26, 382.72)
+      CTS_cfh_inv_00003                                                                           DCCKND16BWP16P90CPDLVT  -            2       0.053  0.083   0.000  0.002   0.035   0.126     1.000:1.000  0.720    (244.64, 373.57)
+      CTS_cfh_inv_00003                                                                           DCCKND16BWP16P90CPDLVT  I ^ -> ZN v  -       0.049  0.030   0.000  0.001   0.024   0.150     0.945:0.998  0.720    (243.59, 373.50)
+      CTS_cfh_inv_00011                                                                           DCCKND16BWP16P90CPDLVT  -            2       0.049  0.084   0.000  0.002   0.032   0.180     1.000:1.000  0.720    (257.02, 203.07)
+      CTS_cfh_inv_00011                                                                           DCCKND16BWP16P90CPDLVT  I v -> ZN ^  -       0.053  0.029   0.000  0.001   0.018   0.199     0.945:0.998  0.720    (258.07, 203.01)
+      CTS_cfh_inv_00012                                                                           DCCKND16BWP16P90CPDLVT  -            2       0.053  0.073   0.000  0.002   0.029   0.226     1.000:1.000  0.720    (315.20, 197.31)
+      CTS_cfh_inv_00012                                                                           DCCKND16BWP16P90CPDLVT  I ^ -> ZN v  -       0.044  0.033   0.000  0.001   0.026   0.252     0.945:0.998  0.720    (314.14, 197.25)
+      CTS_cfh_inv_00014                                                                           DCCKND12BWP16P90CPDLVT  -            2       0.044  0.048   0.000  0.001   0.015   0.267     1.000:1.000  0.720    (289.64, 287.17)
+      CTS_cfh_inv_00014                                                                           DCCKND12BWP16P90CPDLVT  I v -> ZN ^  -       0.045  0.024   0.000  0.001   0.016   0.283     0.945:0.998  0.720    (289.85, 287.04)
+      u_mercury_noram/u_mercury_dpu/CTS_cpc_sk_inv_05525                                          DCCKND4BWP16P90CPDLVT   -            1       0.045  0.058   0.000  0.002   0.028   0.310     1.000:1.000  0.720    (344.20, 91.26)
+      u_mercury_noram/u_mercury_dpu/CTS_cpc_sk_inv_05525                                          DCCKND4BWP16P90CPDLVT   I ^ -> ZN v  -       0.003  0.017   0.000  0.001   0.018   0.327     0.945:0.998  0.720    (344.38, 91.46)
+      u_mercury_noram/u_mercury_dpu/CTS_cpc_sk_inv_05526                                          DCCKND4BWP16P90CPDLVT   -            1       0.003  0.017   0.000  0.000   0.000   0.328     1.000:1.000  0.720    (344.03, 88.96)
+      u_mercury_noram/u_mercury_dpu/CTS_cpc_sk_inv_05526                                          DCCKND4BWP16P90CPDLVT   I v -> ZN ^  -       0.003  0.007   0.000  0.000   0.008   0.336     0.945:0.998  0.720    (344.20, 89.15)
+      u_mercury_noram/u_mercury_dpu/CTS_cdb_inv_01846                                             DCCKND4BWP16P90CPDLVT   -            1       0.003  0.007   0.000  0.000   0.000   0.336     1.000:1.000  0.720    (344.03, 90.11)
+      u_mercury_noram/u_mercury_dpu/CTS_cdb_inv_01846                                             DCCKND4BWP16P90CPDLVT   I ^ -> ZN v  -       0.034  0.034   0.000  0.001   0.013   0.349     0.945:0.998  0.720    (344.20, 90.30)
+      u_mercury_noram/u_mercury_dpu/CTS_cdb_inv_01847                                             DCCKND4BWP16P90CPDLVT   -            1       0.034  0.049   0.000  0.001   0.020   0.368     1.000:1.000  0.720    (326.48, 256.64)
+      u_mercury_noram/u_mercury_dpu/CTS_cdb_inv_01847                                             DCCKND4BWP16P90CPDLVT   I v -> ZN ^  -       0.024  0.038   0.000  0.001   0.029   0.396     0.945:0.998  0.720    (326.30, 256.45)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/u_inter_clkgate_irf_lo/u0/U3                    CKAN2D4BWP16P90CPDLVT   -            4       0.024  0.042   0.000  0.001   0.009   0.405     1.000:1.000  0.720    (289.96, 297.98)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/u_inter_clkgate_irf_lo/u0/U3                    CKAN2D4BWP16P90CPDLVT   A2 ^ -> Z ^  -       0.003  0.009   0.000  0.001   0.033   0.438     0.945:0.998  0.720    (289.57, 298.05)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/u_inter_clkgate_irf_lo/u0/FE_USKC117110_CTS_12  DCCKND4BWP16P90CPDLVT   -            1       0.003  0.009   0.000  0.000   0.000   0.438     1.000:1.000  0.720    (289.75, 296.32)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/u_inter_clkgate_irf_lo/u0/FE_USKC117110_CTS_12  DCCKND4BWP16P90CPDLVT   I ^ -> ZN v  -       0.004  0.007   0.000  0.000   0.008   0.446     0.945:0.998  0.720    (289.94, 296.51)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/u_inter_clkgate_irf_lo/u0/FE_USKC117222_CTS_12  DCCKND4BWP16P90CPDLVT   -            1       0.004  0.007   0.000  0.000   0.000   0.446     1.000:1.000  0.720    (290.03, 288.32)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/u_inter_clkgate_irf_lo/u0/FE_USKC117222_CTS_12  DCCKND4BWP16P90CPDLVT   I v -> ZN ^  -       0.002  0.005   0.000  0.000   0.006   0.452     0.945:0.998  0.720    (290.20, 288.32)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/u_inter_clkgate_irf_lo/u0/FE_USKC117223_CTS_12  DCCKND4BWP16P90CPDLVT   -            1       0.002  0.005   0.000  0.000   0.000   0.452     1.000:1.000  0.720    (290.93, 288.32)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/u_inter_clkgate_irf_lo/u0/FE_USKC117223_CTS_12  DCCKND4BWP16P90CPDLVT   I ^ -> ZN v  -       0.004  0.007   0.000  0.000   0.006   0.458     0.945:0.998  0.720    (291.11, 288.45)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/u_inter_clkgate_irf_lo/u0/FE_USKC117111_CTS_12  DCCKND4BWP16P90CPDLVT   -            1       0.004  0.007   0.000  0.000   0.000   0.459     1.000:1.000  0.720    (292.19, 296.32)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/u_inter_clkgate_irf_lo/u0/FE_USKC117111_CTS_12  DCCKND4BWP16P90CPDLVT   I v -> ZN ^  -       0.012  0.015   0.000  0.000   0.010   0.468     0.945:0.998  0.720    (292.37, 296.51)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/CTS_ccl_a_inv_01413                             DCCKND6BWP16P90CPDLVT   -            1       0.012  0.016   0.000  0.000   0.003   0.472     1.000:1.000  0.720    (286.87, 340.67)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/CTS_ccl_a_inv_01413                             DCCKND6BWP16P90CPDLVT   I ^ -> ZN v  -       0.011  0.014   0.000  0.000   0.013   0.485     0.945:0.998  0.720    (286.43, 340.67)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/CTS_ccl_a_inv_00827                             DCCKND6BWP16P90CPDLVT   -            2       0.011  0.015   0.000  0.000   0.001   0.486     1.000:1.000  0.720    (279.67, 344.13)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/CTS_ccl_a_inv_00827                             DCCKND6BWP16P90CPDLVT   I v -> ZN ^  -       0.042  0.034   0.000  0.001   0.020   0.506     0.945:0.998  0.720    (279.23, 344.13)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/clk_gate_rbank_reg_13_/latch                    CKLNQD4BWP16P90CPDLVT   -            19      0.042  0.037   0.000  0.000   0.004   0.510     1.000:1.000  0.720    (278.55, 346.50)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/clk_gate_rbank_reg_13_/latch                    CKLNQD4BWP16P90CPDLVT   CP ^ -> Q ^  -       0.044  0.046   0.000  0.001   0.045   0.555     0.945:0.998  0.720    (277.51, 346.43)
+      u_mercury_noram/u_mercury_dpu/u_dpu_regbank/rbank_reg_13__30_                               SDFQD1BWP20P90CPDLVT    -            32      0.044  0.058   0.000  0.001   0.008   0.564     1.000:1.000  0.720    (275.96, 382.21)
+      -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

@@ -1,0 +1,33 @@
+# OS noise
+.DS_Store
+
+# Editor/IDE
+.vscode/
+.idea/
+
+# Python cache/env
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# Generated outputs
+output/
+path_*_complete.txt
+path_*_no_wrap.html
+
+# Runtime logs
+sta_visual_analysis/logs/*.log
+sta_visual_analysis/logs/*.txt
+sta_visual_analysis/main/logs/*.log
+sta_visual_analysis/main/logs/*.txt
+sta_report_parser/logs/*.log
+sta_report_parser/logs/*.txt
+sta_report_parser/main/logs/*.log
+sta_report_parser/main/logs/*.txt
+
+# Local vendored PySide runtimes are too large for git.
+path_checker_gui_pyside6/vendor_lib/*
+!path_checker_gui_pyside6/vendor_lib/README.md

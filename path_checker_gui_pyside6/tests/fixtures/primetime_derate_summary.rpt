@@ -1,0 +1,33 @@
+Startpoint: data_in (input port)
+Endpoint: data_out (output port)
+Path Group: in2out
+Path Type: max
+
+Point    Mean    Sensit    Path
+clock clk (rise edge) 0.0000 0.0000
+data_in (in) 0.0000 0.0000
+data_out (out) 0.1000 0.1000
+data arrival time 0.1000 0.1000
+data required time 0.0000 0.0000
+slack (VIOLATED) -0.0900 0.0100 -0.1000
+
+Derate Summary Report
+slack (with derating applied) (VIOLATED) -0.1000
+slack (with no derating) (VIOLATED) -0.0800
+
+Startpoint: data_in_2 (input port)
+Endpoint: data_out_2 (output port)
+Path Group: in2out
+Path Type: max
+
+Point    Mean    Sensit    Path
+clock clk (rise edge) 0.0000 0.0000
+data_in_2 (in) 0.0000 0.0000
+data_out_2 (out) 0.2000 0.2000
+data arrival time 0.2000 0.2000
+data required time 0.0000 0.0000
+slack (VIOLATED) -0.1900 0.0100 -0.2000
+
+Derate Summary Report
+slack (with derating applied) (VIOLATED) -0.2000
+slack (with no derating) (VIOLATED) -0.1800

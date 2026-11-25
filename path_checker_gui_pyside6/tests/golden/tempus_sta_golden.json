@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "review_status": "approved_expected_values",
+  "cases": [
+    {
+      "source": "tempus_path1_half_cycle_full_path.rpt",
+      "mode": "setup",
+      "kind": "reg2reg",
+      "check_type": "setup",
+      "expected": {"path_group": "clock_gating_default", "launch_clock": "clk", "capture_clock": "clk", "launch_latency": 0.627, "capture_latency": 0.273, "data_latency": 0.035, "arrival_time": 1.143, "required_time": 0.940, "slack": -0.192, "detail_rows": 88}
+    },
+    {
+      "source": "tempus_path28_in2r_full_path.rpt",
+      "mode": "setup",
+      "kind": "in2reg",
+      "check_type": "setup",
+      "expected": {"path_group": "in2reg", "launch_clock": "VCLK", "capture_clock": "clk", "launch_latency": 0.0, "capture_latency": 0.562, "data_latency": 0.300, "arrival_time": 1.261, "required_time": 1.210, "slack": -0.042, "detail_rows": 64}
+    },
+    {
+      "source": "tempus_path84_r2r_full_path.rpt",
+      "mode": "setup",
+      "kind": "reg2reg",
+      "check_type": "setup",
+      "expected": {"path_group": "clk", "launch_clock": "clk", "capture_clock": "clk", "launch_latency": 0.360, "capture_latency": 0.484, "data_latency": 0.505, "arrival_time": 1.141, "required_time": 1.145, "slack": -0.004, "detail_rows": 82}
+    },
+    {
+      "source": "tempus_hold_path1_removal_in2r.rpt",
+      "mode": "hold",
+      "kind": "in2reg",
+      "check_type": "removal",
+      "expected": {"path_group": "in2reg", "launch_clock": "VCLK", "capture_clock": "clk", "launch_latency": 0.0, "capture_latency": 0.632, "data_latency": 0.035, "arrival_time": 0.638, "required_time": 0.762, "slack": -0.119, "detail_rows": 56}
+    },
+    {
+      "source": "tempus_hold_path11_in2r.rpt",
+      "mode": "hold",
+      "kind": "in2reg",
+      "check_type": "hold",
+      "expected": {"path_group": "in2reg", "launch_clock": "VCLK", "capture_clock": "clk", "launch_latency": 0.0, "capture_latency": 0.621, "data_latency": 0.030, "arrival_time": 0.633, "required_time": 0.693, "slack": -0.055, "detail_rows": 56}
+    },
+    {
+      "source": "tempus_hold_path182_r2r.rpt",
+      "mode": "hold",
+      "kind": "reg2reg",
+      "check_type": "hold",
+      "expected": {"path_group": "clk", "launch_clock": "clk", "capture_clock": "clk", "launch_latency": 0.472, "capture_latency": 0.595, "data_latency": 0.052, "arrival_time": 0.587, "required_time": 0.586, "slack": -0.008, "detail_rows": 84}
+    },
+    {
+      "source": "tempus_hold_path257_removal_r2r.rpt",
+      "mode": "hold",
+      "kind": "reg2reg",
+      "check_type": "removal",
+      "expected": {"path_group": "async_default", "launch_clock": "clk", "capture_clock": "clk", "launch_latency": 0.466, "capture_latency": 0.643, "data_latency": 0.176, "arrival_time": 0.709, "required_time": 0.700, "slack": -0.001, "detail_rows": 102}
+    },
+    {
+      "source": "tempus_setup_r2out.rpt",
+      "fixture_dir": "fixtures",
+      "mode": "setup",
+      "kind": "reg2out",
+      "check_type": "late_external",
+      "expected": {"path_group": "reg2out", "launch_clock": "clk", "capture_clock": "VCLK", "launch_latency": 0.583, "capture_latency": 0.0, "data_latency": 0.462, "arrival_time": 1.088, "required_time": 1.084, "slack": -0.005, "detail_rows": 72}
+    },
+    {
+      "source": "tempus_hold_path1_r2out.rpt",
+      "fixture_dir": "fixtures",
+      "mode": "hold",
+      "kind": "reg2out",
+      "check_type": "early_external",
+      "expected": {"path_group": "reg2out", "launch_clock": "clk", "capture_clock": "VCLK", "launch_latency": 0.397, "capture_latency": 0.0, "data_latency": 0.061, "arrival_time": 0.504, "required_time": 0.605, "slack": -0.101, "detail_rows": 56}
+    }
+  ]
+}
