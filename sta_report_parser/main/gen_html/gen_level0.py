@@ -55,7 +55,7 @@ class GenLevel0Mixin:
                            l1.setup_wns, l1.hold_wns,
                            l1.setup_tns, l1.hold_tns,
                            l1.setup_cnt, l1.hold_cnt
-                    FROM level1_summary l1
+                    FROM level1_totals l1
                     JOIN block_mapping b ON l1.block_id = b.block_id
                     WHERE l1.version_id = ?
                 """, (v_id,))

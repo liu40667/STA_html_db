@@ -40,7 +40,27 @@
 
 主要資料關係：`basic_info` 表示版本，`view_info` 表示版本內的 view，`block_mapping` 管理 block，`parser_files` 記錄來源；`timing_path`、`timing_path_detail`、`critical_path_finder` 保存 timing 資料；DRV 使用各類型資料表。`string_pool` 共用重複字串。`level0_summary`、`level1_summary`、`level2_groups`、`level3_paths`、`gid_pid_mapping` 與 DRV summary 是衍生查詢資料。
 
+### 首頁 timing 明細（2026-12-01）
+
+- `level1_summary` 的粒度為 version／view／block／path_group，主鍵包含 path_group；仍保存 setup／hold 各自的 WNS、TNS、CNT。`setup_path_count`／`hold_path_count` 記錄全部路徑數（包含 MET），不是違規數；只有該 mode 有資料的項目才參與 WNS MIN，真實零值不能排除。
+- 聚合鏈為 `timing_path → level1_summary → level0_summary`。`level1_totals` 相容 view 將 path_group 合併回舊 Level1 粒度，供舊 Level1 頁面與 HTML 使用。`home_all_summary` 從 Level1 預先合併 ALL；`home_summary_ready` 區分尚未建置與成功但零筆資料。Level2 使用獨立聚合，詳細規則見下方。
+- `get_home_path_groups()` 僅 SELECT 新聚合資料，ALL 也不在 GUI 執行 GROUP BY 或掃 timing_path。未升級／未 refresh 時顯示明確錯誤；不要退回原始路徑做即時計算。
+- DBManager 開啟舊 schema 時會在 transaction 內升級並回填 Level1／Level0／ALL，會花費原始路徑聚合時間；保留 Level2／3 與其識別值。不要把這個維護動作放到 GUI 點擊事件中。新 parser refresh 同時更新首頁聚合；清除版本原始資料時會先失效該版本的首頁 readiness／ALL。
+- 首頁 `home_timing.py` 使用背景查詢、model/delegate 明細與凍結 View 欄；各 cell 獨立展開。View 固定 60px／8px，數字 10px，摘要 12px。負數紅、非負數綠，setup／hold 標籤白；缺少群組以破折號顯示。
+- 僅 block／path_group 可調寬。各 version 同名群組共享目前展開內容所需的最大寬度；Qt 字型量測避免數字截斷，block 至少容納四個基本群組，固定順序為 `in2reg`、`reg2reg`、`reg2out`、`in2out`。額外群組向右捲動。全部收合的 block 回到緊湊寬度；手動展開寬度保留供下次使用。明細最多 320px 高。
+- 已載入明細只保留於目前 HomeView；重新整理／切換 DB／重新進入首頁會建立新 HomeView，重新查詢，沒有跨 DB 全域快取。Level1 版本連結、歷史圖表與 DRV 保留；點擊首頁明細數值會將 version／block／view／mode／path_group 帶入 Level2。
+- 既有 DB 可在維護時單獨重建首頁聚合，不必重跑 parser：`python3 -m sta_report_parser.main.db.refresh_home --db /path/to/report.db`；可加 `--version ID` 限制重建版本，但首次舊 schema migration 仍會升級所有既有 Level1 資料。此命令會寫 DB，執行前確認是目標資料庫且沒有解析 writer。
+
 原始路徑文字可能為壓縮 BLOB，閱讀與修改時檢查既有解壓縮及文字正規化流程；GUI／HTML 標示行號需與顯示文字一致。
+
+## Level2 path_group 聚合（2026-12-01）
+
+- Level2 粒度為 version／view／mode／block／path_group／launch clock／capture clock；唯一鍵包含 path_group。GID 仍在 version／view／mode 內統一編號，不因 path_group 重新從 1 起算；Level3 配對同時匹配 path_group，避免路徑混入其他群組。
+- WNS／TNS／CNT 與最大絕對值 clock skew 在同一個 GROUP BY 計算；skew 絕對值相同時取正值，保持原規則。先按 clock ID 聚合，再查 string_pool 名稱，省去原本逐路徑 skew window 排序及重複聚合 JOIN。
+- 延遲索引 idx_timing_path_group_scan 更新為 version／view／mode／block／path_group／launch_clock_id／capture_clock_id／slack；既有不同定義會在 build_deferred_indexes 時重建，worker 寫入期間不新增此索引。
+- 舊 Level2 schema 於 execute_refresh_level_tables 明確執行時，在同一交易重建 Level2 及所有版本的 Level3／GID／PID；首次升級即使指定 version 也需全版本重建。後續 refresh 恢復指定 version 範圍。GUI 開啟與首頁專用 refresh 不會觸發這次重建；原有 GID 連結在升級後需重新查詢。
+- Level2 表格在 Block 後顯示 `Path Group`；舊 DB 尚無此欄位時顯示「需重建聚合」，不猜測群組。首頁明細格會帶入 version／block／view／mode／path_group 開啟 Level2 並預選該群組；Level2 的 View 後方提供 Path Group 下拉選單，可切換目前條件下的其他群組或全部群組。
+- 本機 macOS Python 3.9 合成測量：100 萬筆 timing_path、2 萬群組、單程序 SQLite、temp_store=FILE；無 report／cell/pin／worker merge。輸入建立 0.265 秒，無索引 GROUP BY 0.827 秒，索引建立 0.725 秒，有索引 GROUP BY 0.814 秒；EXPLAIN 顯示 GROUP BY 暫存 B-tree 消失。DB 從 49,614,848 增至 89,116,672 bytes，程序峰值 RSS 72,974,336 bytes；未量測暫存峰值或完整 refresh。測試位置為本機暫存目錄，儲存硬體未鑑別，不能推論 Linux／NFS 效能。
 
 ## 百萬級資料的開發原則
 

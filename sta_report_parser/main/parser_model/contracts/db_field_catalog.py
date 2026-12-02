@@ -27,6 +27,8 @@ class FieldSpec:
 # Every persisted table and column is intentionally named here.  The schema
 # coverage test compares this list with schema_sqlite.sql.
 TABLE_COLUMNS: Dict[str, Tuple[str, ...]] = {
+    "home_all_summary": ("version_id", "view_id", "path_group", "setup_path_count", "hold_path_count", "setup_wns", "hold_wns", "setup_tns", "hold_tns", "setup_cnt", "hold_cnt"),
+    "home_summary_ready": ("version_id",),
     "basic_info": ("version_id", "version_name", "parser_path", "process_number", "create_date"),
     "block_mapping": ("block_id", "version_id", "block_key", "block_value"),
     "capacitance": ("version_id", "view_id", "cid", "block_id", "pin", "require_cap", "actual_cap", "slack"),
@@ -39,8 +41,8 @@ TABLE_COLUMNS: Dict[str, Tuple[str, ...]] = {
     "fp_shape": ("version_name", "design_name", "item", "llx", "lly", "urx", "ury"),
     "gid_pid_mapping": ("version_id", "view_id", "block_id", "mode", "gid", "pid", "level3_id", "timing_path_id", "create_date"),
     "level0_summary": ("version_id", "block_id", "setup_wns", "hold_wns", "create_date"),
-    "level1_summary": ("version_id", "view_id", "block_id", "setup_wns", "hold_wns", "setup_tns", "hold_tns", "setup_cnt", "hold_cnt", "create_date"),
-    "level2_groups": ("version_id", "view_id", "block_id", "mode", "gid", "launch_clock", "capture_clock", "wns", "tns", "cnt", "max_skew"),
+    "level1_summary": ("version_id", "view_id", "block_id", "path_group", "setup_path_count", "hold_path_count", "setup_wns", "hold_wns", "setup_tns", "hold_tns", "setup_cnt", "hold_cnt", "create_date"),
+    "level2_groups": ("version_id", "view_id", "block_id", "mode", "path_group", "gid", "launch_clock", "capture_clock", "wns", "tns", "cnt", "max_skew"),
     "level3_paths": ("level3_id", "timing_path_id", "version_id", "view_id", "block_id", "mode", "gid", "pid", "start_point", "end_point", "start_point_pin", "end_point_pin", "launch_latency", "capture_latency", "data_latency", "clock_skew", "slack_no_derate", "slack"),
     "min_pulse": ("version_id", "view_id", "id", "block_id", "pin_id", "require_pulse_width", "actual_pulse_width", "slack", "clock_id"),
     "noise": ("version_id", "view_id", "nid", "block_id", "mode", "noise_region", "pin", "net", "width", "height", "slack"),
@@ -54,6 +56,8 @@ TABLE_COLUMNS: Dict[str, Tuple[str, ...]] = {
 
 
 TABLE_PRODUCERS = {
+    "home_all_summary": "refresh_level_tables.sql from level1_summary",
+    "home_summary_ready": "refresh_level_tables.sql after home aggregation completes",
     "basic_info": "DBManager.insert_or_get_version (init.ini/launcher)",
     "block_mapping": "DBManager.insert_block_mapping (init.ini block_list)",
     "capacitance": "PrimeTime DRV CapacitanceParser -> DBManager/QueueReader",
@@ -81,6 +85,8 @@ TABLE_PRODUCERS = {
 
 
 TABLE_INPUTS = {
+    "home_all_summary": ("level1_summary",),
+    "home_summary_ready": ("basic_info", "level1_summary", "home_all_summary"),
     "basic_info": ("init.ini", "launcher CPU/process configuration"),
     "block_mapping": ("init.ini block_list",),
     "capacitance": ("CapacitanceResult", "version/view/block context"),
@@ -110,7 +116,7 @@ TABLE_INPUTS = {
 SHARED_TABLES = {
     "basic_info", "block_mapping", "critical_path_finder",
     "drv_level0_summary", "drv_level1_summary", "gid_pid_mapping",
-    "level0_summary", "level1_summary", "level2_groups", "level3_paths",
+    "level0_summary", "level1_summary", "level2_groups", "level3_paths", "home_all_summary", "home_summary_ready",
     "parser_files", "string_pool", "view_info",
 }
 

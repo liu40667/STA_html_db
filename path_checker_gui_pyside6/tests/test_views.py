@@ -890,7 +890,7 @@ class TestViews(unittest.TestCase):
         arrow_blank_pos = view.mapFromScene(QtCore.QPointF(80, 120))
         self.assertEqual(view._item_instance_name_at(arrow_blank_pos), "")
 
-    def test_home_tables_use_proportional_column_widths(self):
+    def test_home_tables_use_compact_fixed_baselines(self):
         view = HomeView(self.repo)
         view.resize(1000, 600)
         view.show()
@@ -899,10 +899,11 @@ class TestViews(unittest.TestCase):
         tables = view.findChildren(QtWidgets.QTableWidget)
         self.assertGreaterEqual(len(tables), 2)
         timing_table = tables[0]
-        timing_table.apply_column_widths()
+        view._sync_home_widths()
         widths = [timing_table.columnWidth(col) for col in range(timing_table.columnCount())]
 
-        self.assertEqual(sum(widths), timing_table.viewport().width())
+        self.assertEqual(widths[0], 190)
+        self.assertTrue(all(width >= 190 for width in widths[1:]))
         self.assertLess(max(widths), min(widths) * 2)
 
     def test_home_version_link_single_click_opens_level1(self):
@@ -1217,6 +1218,30 @@ class TestViews(unittest.TestCase):
 
         self.assertIn("sta://level3", window.location.text())
         self.assertIn("gid=1", window.location.text())
+
+    def test_level2_path_group_filter_follows_home_scope(self):
+        window = MainWindow(self.repo)
+        window.navigate(
+            "level2",
+            {
+                "version_id": 1,
+                "block_key": "cdphy",
+                "mode": "setup",
+                "view_id": 1,
+                "path_group": "in2reg",
+            },
+        )
+        level2 = window.stack.currentWidget()
+        combos = level2.findChildren(QtWidgets.QComboBox)
+
+        self.assertEqual(level2.HEADERS[3], "Path Group")
+        self.assertEqual(level2.path_group_combo.currentData(), "in2reg")
+        self.assertIn("All Path Groups", [level2.path_group_combo.itemText(i) for i in range(level2.path_group_combo.count())])
+
+        level2.path_group_combo.setCurrentIndex(0)
+        self.app.processEvents()
+        self.assertIn("sta://level2", window.location.text())
+        self.assertNotIn("path_group=", window.location.text())
 
     def test_level3_pid_link_single_click_opens_level4(self):
         window = MainWindow(self.repo)
