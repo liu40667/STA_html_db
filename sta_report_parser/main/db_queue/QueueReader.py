@@ -163,7 +163,9 @@ def merge_temp_db(main_conn, temp_db_path, view_id, string_cache):
         main_conn.execute("BEGIN IMMEDIATE")
         transaction_started = True
 
-        # 4. 批量將新字串寫入主庫，並同步回記憶體 cache
+        # 4. 新 ID 先留在本次 merge，COMMIT 成功後才發布至共用 cache。
+        # SQLite rollback 不會還原 Python dict，不能提前快取未提交的 ID。
+        pending_strings = {}
         if new_strings:
             cursor.executemany("INSERT INTO string_pool (value) VALUES (?)", new_strings)
             
@@ -178,12 +180,12 @@ def merge_temp_db(main_conn, temp_db_path, view_id, string_cache):
                     batch
                 )
                 for main_id, val in cursor.fetchall():
-                    string_cache[val] = main_id
+                    pending_strings[val] = main_id
             
             # 重新對照新增的字串 ID
             for temp_id, val in temp_strings:
                 if temp_id not in temp_to_main_id_map:
-                    temp_to_main_id_map[temp_id] = string_cache[val]
+                    temp_to_main_id_map[temp_id] = pending_strings[val]
                     
         # 5. 將對照關係寫入記憶體臨時表，為 SQL 跨庫聯表提供 0 延遲 JOIN
         cursor.execute("CREATE TEMP TABLE IF NOT EXISTS temp.id_mapping (temp_id INTEGER PRIMARY KEY, main_id INTEGER);")
@@ -397,6 +399,7 @@ def merge_temp_db(main_conn, temp_db_path, view_id, string_cache):
         
         transaction_started = False
         merge_succeeded = True
+        string_cache.update(pending_strings)
         
         print(f"[SQLiteWriterProfile] View {view_id} merged. Total={time.perf_counter()-t_start:.3f}s (Align={t_align:.3f}s, SQL={t_sql:.3f}s [TP={t_tp_elapsed:.3f}s, TPD={t_tpd_elapsed:.3f}s, CPF={t_cpf_elapsed:.3f}s, Clean={t_clean_elapsed:.3f}s], Commit={t_commit:.3f}s)", flush=True)
     except Exception as e:
