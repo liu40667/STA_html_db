@@ -10,6 +10,7 @@ class Level2View(BaseReportView):
         "GID",
         "View",
         "Block",
+        "Path Group",
         "Launch Clock",
         "Capture Clock",
         "WNS",
@@ -25,6 +26,7 @@ class Level2View(BaseReportView):
         block_key: str = "all",
         mode: str = "setup",
         view_id=None,
+        path_group=None,
         parent=None,
     ):
         super().__init__(repository, parent)
@@ -32,15 +34,19 @@ class Level2View(BaseReportView):
         self.block_key = (block_key or "all").lower()
         self.mode = mode if mode in {"setup", "hold"} else "setup"
         self.view_id = view_id
+        self.path_group = path_group
         self.data = self.repository.get_level2_data(
             self.version_id,
             self.block_key,
             self.mode,
             self.view_id,
+            self.path_group,
         )
         self.add_header(
             f"{self.data.version.version_name} Timing Level2",
-            "Clock group summary. Click a GID to open Level3 paths.",
+            "Clock group summary"
+            + (f" for path_group {self.path_group}." if self.path_group is not None else ".")
+            + " Click a GID to open Level3 paths.",
         )
         self._build_filters()
         self._build_table()
@@ -75,11 +81,22 @@ class Level2View(BaseReportView):
                 self.view_combo.setCurrentIndex(view_index)
         layout.addWidget(self._build_filter_label("View"))
         layout.addWidget(self.view_combo)
+
+        self.path_group_combo = QtWidgets.QComboBox()
+        self.path_group_combo.addItem("All Path Groups", None)
+        for path_group in self.data.path_group_options:
+            self.path_group_combo.addItem(path_group or "(未指定)", path_group)
+        path_group_index = self.path_group_combo.findData(self.path_group)
+        if path_group_index >= 0:
+            self.path_group_combo.setCurrentIndex(path_group_index)
+        layout.addWidget(self._build_filter_label("Path Group"))
+        layout.addWidget(self.path_group_combo)
         layout.addStretch(1)
 
         self.mode_combo.currentIndexChanged.connect(self._reload_with_filters)
         self.block_combo.currentIndexChanged.connect(self._reload_with_filters)
         self.view_combo.currentIndexChanged.connect(self._reload_with_filters)
+        self.path_group_combo.currentIndexChanged.connect(self._reload_with_filters)
         self.root_layout.addLayout(layout)
 
     def _build_filter_label(self, text: str) -> QtWidgets.QLabel:
@@ -90,7 +107,7 @@ class Level2View(BaseReportView):
     def _build_table(self) -> None:
         self.table = self.make_table(
             self.HEADERS,
-            column_weights=[0.55, 0.65, 0.8, 1.5, 1.5, 0.75, 0.75, 0.55, 0.75],
+            column_weights=[0.55, 0.65, 0.8, 1.0, 1.5, 1.5, 0.75, 0.75, 0.55, 0.75],
         )
         self.table.setRowCount(len(self.data.rows))
         for row_idx, row in enumerate(self.data.rows):
@@ -105,6 +122,7 @@ class Level2View(BaseReportView):
                 row.gid_label,
                 row.view_label,
                 row.block_key,
+                ("需重建聚合" if row.path_group is None else row.path_group or "(未指定)"),
                 row.launch_clock,
                 row.capture_clock,
                 self.repository.format_metric(row.wns, "wns"),
@@ -112,7 +130,7 @@ class Level2View(BaseReportView):
                 self.repository.format_metric(row.cnt, "cnt"),
                 self.repository.format_metric(row.max_skew, "wns"),
             ]
-            statuses = ["", "", "", "", "", "fail" if row.wns < 0 else "pass", "fail" if row.tns < 0 else "pass", "fail" if row.cnt > 0 else "pass", "fail" if row.max_skew < 0 else "pass"]
+            statuses = ["", "", "", "", "", "", "fail" if row.wns < 0 else "pass", "fail" if row.tns < 0 else "pass", "fail" if row.cnt > 0 else "pass", "fail" if row.max_skew < 0 else "pass"]
             for col_idx, value in enumerate(values):
                 self.table.setItem(
                     row_idx,
@@ -136,6 +154,7 @@ class Level2View(BaseReportView):
                 "block_key": self.block_combo.currentData(),
                 "mode": self.mode_combo.currentData(),
                 "view_id": self.view_combo.currentData(),
+                "path_group": self.path_group_combo.currentData(),
             },
         )
 

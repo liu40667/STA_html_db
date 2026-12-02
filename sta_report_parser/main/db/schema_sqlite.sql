@@ -280,6 +280,9 @@ CREATE TABLE IF NOT EXISTS level1_summary (
     version_id   INTEGER NOT NULL REFERENCES basic_info(version_id) ON DELETE CASCADE,
     view_id      INTEGER NOT NULL REFERENCES view_info(view_id) ON DELETE CASCADE,
     block_id     INTEGER NOT NULL REFERENCES block_mapping(block_id) ON DELETE CASCADE,
+    path_group TEXT NOT NULL DEFAULT '',
+    setup_path_count INTEGER NOT NULL DEFAULT 0,
+    hold_path_count INTEGER NOT NULL DEFAULT 0,
     setup_wns    REAL NOT NULL DEFAULT 0.0,
     hold_wns     REAL NOT NULL DEFAULT 0.0,
     setup_tns    REAL NOT NULL DEFAULT 0.0,
@@ -287,7 +290,32 @@ CREATE TABLE IF NOT EXISTS level1_summary (
     setup_cnt    INTEGER NOT NULL DEFAULT 0,
     hold_cnt     INTEGER NOT NULL DEFAULT 0,
     create_date  TEXT NOT NULL DEFAULT (datetime('now')),
-    PRIMARY KEY (version_id, view_id, block_id)
+    PRIMARY KEY (version_id, view_id, block_id, path_group)
+);
+
+-- Compatibility projection: old Level1 consumers retain their original grain.
+CREATE VIEW IF NOT EXISTS level1_totals AS
+SELECT version_id, view_id, block_id,
+       SUM(setup_path_count) AS setup_path_count, SUM(hold_path_count) AS hold_path_count,
+       COALESCE(MIN(CASE WHEN setup_path_count > 0 THEN setup_wns END), 0.0) AS setup_wns,
+       COALESCE(MIN(CASE WHEN hold_path_count > 0 THEN hold_wns END), 0.0) AS hold_wns,
+       SUM(setup_tns) AS setup_tns, SUM(hold_tns) AS hold_tns,
+       SUM(setup_cnt) AS setup_cnt, SUM(hold_cnt) AS hold_cnt
+FROM level1_summary GROUP BY version_id, view_id, block_id;
+
+-- ALL is materialized from Level1, never scanned/aggregated from raw paths by GUI.
+CREATE TABLE IF NOT EXISTS home_all_summary (
+    version_id INTEGER NOT NULL REFERENCES basic_info(version_id) ON DELETE CASCADE,
+    view_id INTEGER NOT NULL REFERENCES view_info(view_id) ON DELETE CASCADE,
+    path_group TEXT NOT NULL,
+    setup_path_count INTEGER NOT NULL, hold_path_count INTEGER NOT NULL,
+    setup_wns REAL, hold_wns REAL,
+    setup_tns REAL NOT NULL, hold_tns REAL NOT NULL,
+    setup_cnt INTEGER NOT NULL, hold_cnt INTEGER NOT NULL,
+    PRIMARY KEY (version_id, view_id, path_group)
+);
+CREATE TABLE IF NOT EXISTS home_summary_ready (
+    version_id INTEGER PRIMARY KEY REFERENCES basic_info(version_id) ON DELETE CASCADE
 );
 
 -- DRV Level0: one row per (version, block)
@@ -329,6 +357,7 @@ CREATE TABLE IF NOT EXISTS level2_groups (
     view_id         INTEGER NOT NULL REFERENCES view_info(view_id) ON DELETE CASCADE,
     block_id        INTEGER NOT NULL REFERENCES block_mapping(block_id) ON DELETE CASCADE,
     mode            TEXT NOT NULL CHECK (mode IN ('setup', 'hold')),
+    path_group      TEXT NOT NULL DEFAULT '',
     gid             INTEGER NOT NULL CHECK (gid > 0),
     launch_clock    TEXT NOT NULL,
     capture_clock   TEXT NOT NULL,
@@ -337,7 +366,7 @@ CREATE TABLE IF NOT EXISTS level2_groups (
     cnt             INTEGER NOT NULL DEFAULT 0,
     max_skew        REAL NOT NULL DEFAULT 0.0,
     PRIMARY KEY (version_id, view_id, mode, gid),
-    UNIQUE (version_id, view_id, block_id, mode, launch_clock, capture_clock)
+    UNIQUE (version_id, view_id, block_id, mode, path_group, launch_clock, capture_clock)
 );
 
 -- Level3: one row per path (PID)
@@ -411,7 +440,7 @@ CREATE INDEX IF NOT EXISTS idx_timing_path_merge_helper
     ON timing_path (view_id, _temp_old_id);
 
 CREATE INDEX IF NOT EXISTS idx_level1_route
-    ON level1_summary (version_id, view_id, block_id);
+    ON level1_summary (version_id, block_id, view_id);
 
 CREATE INDEX IF NOT EXISTS idx_drv_level0_route
     ON drv_level0_summary (version_id, block_id);

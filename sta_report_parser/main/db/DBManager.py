@@ -65,6 +65,9 @@ class DBManager:
         self._migrate_string_pool_schema()
         self._migrate_timing_path_string_pool_schema()
         self._migrate_nullable_no_derate()
+        self._migrate_level1_path_groups()
+        self._migrate_level1_mode_presence()
+        self._ensure_level1_totals_view()
         
         # Ensure timing_path has _temp_old_id column for ATTACH merging
         if not self._table_has_column("timing_path", "_temp_old_id"):
@@ -93,6 +96,87 @@ class DBManager:
             with open(schema_path, "r", encoding="utf-8") as f:
                 schema_script = f.read()
             conn.executescript(schema_script)
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(level1_summary)")}
+            if not {"setup_path_count", "hold_path_count"} <= columns:
+                # A view referring to not-yet-migrated columns can prevent SQLite
+                # ALTER TABLE migrations on other old tables from running.
+                conn.execute("DROP VIEW IF EXISTS level1_totals")
+
+    def _ensure_level1_totals_view(self):
+        with open(os.path.join(os.path.dirname(__file__), "schema_sqlite.sql"), encoding="utf-8") as source:
+            definition = source.read().split("CREATE VIEW IF NOT EXISTS level1_totals AS", 1)[1].split(";", 1)[0]
+        self.conn.execute("CREATE VIEW IF NOT EXISTS level1_totals AS" + definition)
+
+    def _migrate_level1_mode_presence(self):
+        """Persist mode presence separately from violation counts and zero slack."""
+        missing = [mode for mode in ("setup", "hold")
+                   if not self._table_has_column("level1_summary", f"{mode}_path_count")]
+        if not missing:
+            return
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            for mode in missing:
+                self.conn.execute(
+                    f"ALTER TABLE level1_summary ADD COLUMN {mode}_path_count INTEGER NOT NULL DEFAULT 0"
+                )
+            # One SQL aggregation for legacy DBs; no Python materialization of paths.
+            self.conn.execute("""
+                CREATE TEMP TABLE _mode_presence AS
+                SELECT version_id, view_id, block_id,
+                       SUM(mode = 'setup') AS setup_count, SUM(mode = 'hold') AS hold_count
+                FROM timing_path GROUP BY version_id, view_id, block_id
+            """)
+            self.conn.execute("CREATE UNIQUE INDEX _mode_presence_key ON _mode_presence(version_id, view_id, block_id)")
+            for mode in ("setup", "hold"):
+                self.conn.execute(f"""
+                    UPDATE level1_summary SET {mode}_path_count = COALESCE((
+                        SELECT {mode}_count FROM _mode_presence p
+                        WHERE p.version_id = level1_summary.version_id
+                          AND p.view_id = level1_summary.view_id
+                          AND p.block_id = level1_summary.block_id), 0)
+                """)
+            self.conn.execute("DROP TABLE _mode_presence")
+            # Existing Level0 rows also need the corrected mode-specific minimum.
+            for mode in ("setup", "hold"):
+                self.conn.execute(f"""
+                    UPDATE level0_summary SET {mode}_wns = COALESCE((
+                        SELECT MIN(l.{mode}_wns) FROM level1_summary l
+                        WHERE l.version_id = level0_summary.version_id
+                          AND l.block_id = level0_summary.block_id
+                          AND l.{mode}_path_count > 0), 0.0)
+                """)
+
+    def _migrate_level1_path_groups(self):
+        if self._table_has_column("level1_summary", "path_group"):
+            return
+        with open(os.path.join(os.path.dirname(__file__), "schema_sqlite.sql"), encoding="utf-8") as source:
+            schema = source.read()
+        create = schema.split("CREATE TABLE IF NOT EXISTS level1_summary (", 1)[1].split(";", 1)[0]
+        # Level1 has no inbound foreign keys. Rebuild atomically without touching
+        # Level2/3, GID/PID, raw paths or other application data.
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            self.conn.execute("DROP TABLE level1_summary")
+            self.conn.execute("CREATE TABLE level1_summary (" + create)
+            self.conn.execute("CREATE INDEX idx_level1_route ON level1_summary(version_id, block_id, view_id)")
+            self._refresh_home_summaries(None)
+
+    def _refresh_home_summaries(self, version_id):
+        with open(os.path.join(os.path.dirname(__file__), "refresh_level_tables.sql"), encoding="utf-8") as source:
+            script = source.read().split("-- HOME_AGGREGATION_BEGIN", 1)[1].split("-- HOME_AGGREGATION_END", 1)[0]
+        self.conn.execute("DELETE FROM level1_summary WHERE (? IS NULL OR version_id=?)", (version_id, version_id))
+        self.conn.execute("DELETE FROM level0_summary WHERE (? IS NULL OR version_id=?)", (version_id, version_id))
+        statement = ""
+        for line in script.splitlines():
+            statement += line + "\n"
+            if sqlite3.complete_statement(statement):
+                self.conn.execute(statement, {"version_id": version_id})
+                statement = ""
+
+    def refresh_home_summaries(self, version_id: Optional[int] = None):
+        """Explicit backfill of home/Level1/Level0 only; preserve Level2/3 IDs."""
+        with self.conn:
+            self._refresh_home_summaries(version_id)
 
     def _migrate_nullable_no_derate(self):
         """Rebuild only old NOT NULL tables, preserving rows, IDs and indexes."""
@@ -1350,6 +1434,8 @@ class DBManager:
         This keeps rerun behavior deterministic and prevents timing_path accumulation.
         """
         cursor = self.conn.cursor()
+        cursor.execute("DELETE FROM home_summary_ready WHERE version_id = ?", (version_id,))
+        cursor.execute("DELETE FROM home_all_summary WHERE version_id = ?", (version_id,))
         cursor.execute("DELETE FROM parser_files WHERE version_id = ?", (version_id,))
         cursor.execute("DELETE FROM timing_path WHERE version_id = ?", (version_id,))
         cursor.execute("DELETE FROM data_transition WHERE version_id = ?", (version_id,))
@@ -2082,7 +2168,21 @@ class DBManager:
             # Replace with NULL
             script_content = script_raw.replace(":version_id", "NULL")
             
-        self.conn.executescript(script_content)
+        # Old Level2 uniqueness cannot be changed with ADD COLUMN. Rebuild the
+        # derived table and all routing atomically on the first explicit refresh.
+        if not self._table_has_column("level2_groups", "path_group"):
+            with open(os.path.join(os.path.dirname(__file__), "schema_sqlite.sql"), encoding="utf-8") as source:
+                definition = source.read().split("CREATE TABLE IF NOT EXISTS level2_groups (", 1)[1].split(";", 1)[0]
+            script_content = script_raw.replace(":version_id", "NULL")
+            migration = ("DROP TABLE level2_groups;\nCREATE TABLE level2_groups (" + definition +
+                         ";\nCREATE INDEX idx_level2_block ON level2_groups "
+                         "(version_id, mode, block_id, view_id, gid);\n")
+            script_content = script_content.replace("BEGIN;", "BEGIN;\n" + migration, 1)
+        try:
+            self.conn.executescript(script_content)
+        except Exception:
+            self.conn.rollback()
+            raise
         self.conn.commit()
 
     def insert_noise_bulk(self, rows: list):
@@ -2202,9 +2302,15 @@ class DBManager:
             ("idx_critical_path_finder_timing_path", "critical_path_finder (timing_path_id)"),
             ("idx_timing_path_detail_timing_path", "timing_path_detail (timing_path_id, data_type)"),
             ("idx_timing_path_gid_pid", "timing_path (version_id, view_id, mode, gid, pid)"),
-            ("idx_timing_path_group_scan", "timing_path (version_id, view_id, mode, block_id, launch_clock_id, capture_clock_id, slack)"),
+            ("idx_timing_path_group_scan", "timing_path (version_id, view_id, mode, block_id, path_group, launch_clock_id, capture_clock_id, slack)"),
         ]
         
+        expected_group_columns = ["version_id", "view_id", "mode", "block_id", "path_group",
+                                  "launch_clock_id", "capture_clock_id", "slack"]
+        existing = [row[2] for row in self.conn.execute("PRAGMA index_info(idx_timing_path_group_scan)")]
+        if existing and existing != expected_group_columns:
+            self.conn.execute("DROP INDEX idx_timing_path_group_scan")
+
         for index_name, target in indexes:
             sql = f"CREATE INDEX IF NOT EXISTS {index_name} ON {target};"
             t0 = time.perf_counter()

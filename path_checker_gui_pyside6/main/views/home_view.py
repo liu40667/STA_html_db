@@ -4,6 +4,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from .base import AnimatedButton, BaseReportView, ChartHeaderView, USER_ROLE
 from .chart_dialog import SummaryChartDialog
+from .home_timing import BASIC_GROUPS, TimingCell, LoadDetails
 
 
 class HomeView(BaseReportView):
@@ -19,38 +20,126 @@ class HomeView(BaseReportView):
 
     def _build_timing_table(self) -> None:
         self.add_section_title("Timing Report")
-        table = self.make_table(
-            self.data.timing_headers,
-            column_weights=[1.15] + [1.0] * (len(self.data.timing_headers) - 1),
-        )
-        self._attach_chart_headers(table, self.data.timing_headers, "timing")
+        table = QtWidgets.QTableWidget(self)
+        self.timing_table = table
+        table.setStyleSheet("QTableWidget::item {padding:0;} QTableWidget {background:#202a40;}")
+        table.setColumnCount(len(self.data.timing_headers))
+        table.setHorizontalHeaderLabels(self.data.timing_headers)
         table.setRowCount(len(self.data.timing_rows))
-
+        table.verticalHeader().hide()
+        table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.NoSelection)
+        table.setHorizontalScrollMode(QtWidgets.QAbstractItemView.ScrollMode.ScrollPerPixel)
+        table.setVerticalScrollMode(QtWidgets.QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._attach_chart_headers(table, self.data.timing_headers, "timing")
+        table.horizontalHeader().setMinimumSectionSize(40)
+        table.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Fixed)
+        self._cells = {}
+        self._jobs = {}
+        self._group_requests = {}
+        self._block_requests = {}
+        self._resizing = False
         for row_idx, row in enumerate(self.data.timing_rows):
-            version_payload = {
-                "version_id": row.version.version_id,
-                "version_name": row.version.version_name,
-            }
-            table.setItem(row_idx, 0, self.make_table_item("", payload=version_payload))
-            table.setCellWidget(
-                row_idx,
-                0,
-                self._build_version_link(row.version.version_name, version_payload),
-            )
-            for col_idx, header in enumerate(self.data.timing_headers[1:], start=1):
-                metrics = row.cells.get(header, {})
-                setup = metrics.get("setup_wns", 0.0)
-                hold = metrics.get("hold_wns", 0.0)
-                text = f"{setup:.4f} / {hold:.4f}"
-                status = "fail" if setup < 0 or hold < 0 else "pass"
-                table.setItem(
-                    row_idx,
-                    col_idx,
-                    self.make_table_item(text, status=status, payload=version_payload),
-                )
-
-        table.apply_column_widths()
+            payload = {"version_id": row.version.version_id, "version_name": row.version.version_name}
+            table.setItem(row_idx, 0, self.make_table_item("", payload=payload))
+            table.setCellWidget(row_idx, 0, self._build_version_link(row.version.version_name, payload))
+            for col_idx, block_key in enumerate(self.data.timing_block_keys, 1):
+                metrics = row.cells.get(self.data.timing_headers[col_idx], {})
+                key = (row.version.version_id, block_key)
+                cell = TimingCell(key, metrics, table)
+                cell.toggled.connect(self._toggle_home_cell)
+                self._cells[key] = (row_idx, col_idx, cell)
+                table.setCellWidget(row_idx, col_idx, cell)
+        table.horizontalHeader().sectionResized.connect(self._block_resized)
         self.add_table(table)
+        self.root_layout.setStretchFactor(table, 3)
+        self._sync_home_widths()
+
+    def _toggle_home_cell(self, cell):
+        if cell.opened and cell.detail is None and not cell.loading:
+            cell.loading = True
+            cell.message.setText("載入中…")
+            job = LoadDetails(self.repository, cell.key)
+            job.signals.finished.connect(self._home_details_loaded)
+            self._jobs[cell.key] = job
+            QtCore.QThreadPool.globalInstance().start(job)
+        self._sync_home_widths()
+
+    @QtCore.Slot(object, object, str)
+    def _home_details_loaded(self, key, records, error):
+        self._jobs.pop(key, None)
+        cell = self._cells[key][2]
+        cell.loading = False
+        if error:
+            cell.message.setText(error)
+            cell.message.setVisible(cell.opened)
+        else:
+            cell.set_records(records)
+            if cell.detail:
+                cell.detail.group_resized.connect(self._group_resized)
+                cell.detail.metric_activated.connect(
+                    lambda record, version_id=key[0], block_key=key[1]: self._open_home_level2(
+                        record, version_id, block_key
+                    )
+                )
+        self._sync_home_widths()
+
+    def _open_home_level2(self, record, version_id, block_key):
+        self.navigate_requested.emit(
+            "level2",
+            {
+                "version_id": version_id,
+                "block_key": block_key,
+                "mode": record.mode,
+                "view_id": record.view_id,
+                "path_group": record.path_group,
+            },
+        )
+
+    def _group_resized(self, group, width):
+        if not self._resizing:
+            self._group_requests[group] = width
+            self._sync_home_widths()
+
+    def _block_resized(self, column, old, width):
+        if not self._resizing and column:
+            self._block_requests[column] = width
+            self._sync_home_widths()
+
+    def _sync_home_widths(self):
+        if self._resizing:
+            return
+        self._resizing = True
+        try:
+            widths = {group:104 for group in BASIC_GROUPS}
+            for _, _, cell in self._cells.values():
+                if cell.opened and cell.detail:
+                    for group, width in cell.detail.required_widths().items():
+                        widths[group] = max(widths.get(group, 0), width)
+            for group in widths:
+                widths[group] = max(widths[group], self._group_requests.get(group,0))
+            table = self.timing_table
+            table.setColumnWidth(0,190)
+            for column in range(1,table.columnCount()):
+                cells = [cell for _, col, cell in self._cells.values() if col == column]
+                baseline = max([190] + [cell.label.sizeHint().width()+28 for cell in cells])
+                opened = [cell for cell in cells if cell.opened]
+                width = baseline
+                if opened:
+                    width = max(baseline, self._block_requests.get(column,0),
+                                60+sum(widths[group] for group in BASIC_GROUPS)+4+
+                                max(self.style().pixelMetric(QtWidgets.QStyle.PixelMetric.PM_ScrollBarExtent),
+                                    max([0]+[c.detail.verticalScrollBar().sizeHint().width() for c in opened if c.detail])))
+                table.setColumnWidth(column,width)
+            for _, _, cell in self._cells.values():
+                if cell.detail:
+                    # Hidden tables also get the same widths for the next opening.
+                    cell.detail.apply_widths({g:widths.get(g,104) for g in cell.detail.model().groups})
+            for row in range(table.rowCount()):
+                heights = [cell.preferred_height() for r, _, cell in self._cells.values() if r == row]
+                table.setRowHeight(row,max([36]+heights))
+        finally:
+            self._resizing = False
 
     def _build_drv_table(self) -> None:
         self.add_section_title("DRV Home")

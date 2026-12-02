@@ -38,7 +38,7 @@ class GenLevel1Mixin:
                            l.setup_wns, l.hold_wns, 
                            l.setup_tns, l.hold_tns, 
                            l.setup_cnt, l.hold_cnt
-                    FROM level1_summary l
+                    FROM level1_totals l
                     JOIN view_info v ON l.view_id = v.view_id
                     JOIN block_mapping b ON l.block_id = b.block_id
                     WHERE l.version_id = ?

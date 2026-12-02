@@ -175,6 +175,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 params.get("block_key", "all"),
                 params.get("mode", "setup"),
                 params.get("view_id"),
+                params.get("path_group"),
             )
         if name == "drv_level2":
             return DrvLevel2View(

@@ -18,6 +18,7 @@ from .models import (
     FPShapeDataset,
     FPShapeRect,
     HomeData,
+    HomePathGroupMetric,
     HomeDrvRow,
     HomeTimingRow,
     Level1Data,
@@ -545,6 +546,53 @@ class StaReportRepository:
             )
         return HomeData(timing_headers, timing_block_keys, timing_rows, drv_headers, drv_rows)
 
+    def get_home_path_groups(self, version_id: int, block_key: str) -> List[HomePathGroupMetric]:
+        """Read only precomputed Level1 metrics, including materialized ALL.
+
+        Missing aggregates must not be confused with an empty successful result.
+        Connections are owned by the calling thread and closed after each load.
+        """
+        block_key = str(block_key).strip().lower()
+        result = []
+        conn = self.connect()
+        try:
+            conn.execute("BEGIN")
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(level1_summary)")}
+            ready_exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='home_summary_ready'"
+            ).fetchone()
+            if "path_group" not in columns or not ready_exists or not conn.execute(
+                "SELECT 1 FROM home_summary_ready WHERE version_id=?", (version_id,)
+            ).fetchone():
+                raise RuntimeError("首頁聚合尚未建立，請先以 DBManager.refresh_home_summaries() 更新資料庫。")
+            if block_key == "all":
+                source = "home_all_summary l"
+                condition = "l.version_id = ?"
+                params = (version_id,)
+            else:
+                source = "level1_summary l"
+                condition = ("l.version_id = ? AND l.block_id = "
+                             "(SELECT block_id FROM block_mapping WHERE version_id=? AND block_key=?)")
+                params = (version_id, version_id, block_key)
+            cursor = conn.execute(f"""
+                SELECT l.*, v.view_name FROM {source}
+                JOIN view_info v ON v.view_id=l.view_id
+                WHERE {condition}
+                ORDER BY l.view_id, l.path_group
+            """, params)
+            for row in cursor:
+                for mode in ("setup", "hold"):
+                    if row[f"{mode}_path_count"] > 0:
+                        result.append(HomePathGroupMetric(
+                            int(row["view_id"]), str(row["view_name"]), mode,
+                            str(row["path_group"]), float(row[f"{mode}_wns"]),
+                            float(row[f"{mode}_tns"]), int(row[f"{mode}_cnt"]),
+                        ))
+        finally:
+            conn.close()
+        result.sort(key=lambda item: (item.mode != "setup", self.view_sort_key(item.view_name), item.path_group))
+        return result
+
     def get_level1_data(self, version_id: int) -> Level1Data:
         version = self.get_version(version_id)
         block_options = self.get_block_options(version_id)
@@ -607,6 +655,7 @@ class StaReportRepository:
         block_key: str = "all",
         mode: str = "setup",
         view_id: Optional[int] = None,
+        path_group: Optional[str] = None,
     ) -> Level2Data:
         version = self.get_version(version_id)
         block_key = (block_key or "all").strip().lower()
@@ -622,13 +671,41 @@ class StaReportRepository:
         if view_id is not None:
             clauses.append("g.view_id = ?")
             params.append(view_id)
-
         with self.connect() as conn:
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(level2_groups)")}
+            path_group_sql = "g.path_group" if "path_group" in columns else "NULL"
+            option_clauses = ["g.version_id = ?", "g.mode = ?"]
+            option_params: List[Any] = [version_id, mode]
+            if block_key != "all":
+                option_clauses.append("LOWER(b.block_key) = ?")
+                option_params.append(block_key)
+            if view_id is not None:
+                option_clauses.append("g.view_id = ?")
+                option_params.append(view_id)
+            if "path_group" in columns:
+                path_group_options = [
+                    str(row[0])
+                    for row in conn.execute(
+                        f"""
+                        SELECT DISTINCT g.path_group
+                          FROM level2_groups g
+                          JOIN block_mapping b ON g.block_id = b.block_id
+                         WHERE {' AND '.join(option_clauses)}
+                         ORDER BY g.path_group
+                        """,
+                        option_params,
+                    ).fetchall()
+                ]
+            else:
+                path_group_options = []
+            if path_group is not None and "path_group" in columns:
+                clauses.append("g.path_group = ?")
+                params.append(path_group)
             rows = conn.execute(
                 f"""
                 SELECT g.view_id, v.view_name, g.block_id, b.block_key,
                        g.mode, g.gid, g.launch_clock, g.capture_clock,
-                       g.wns, g.tns, g.cnt, g.max_skew
+                       g.wns, g.tns, g.cnt, g.max_skew, {path_group_sql} AS path_group
                   FROM level2_groups g
                   JOIN view_info v ON g.view_id = v.view_id
                   JOIN block_mapping b ON g.block_id = b.block_id
@@ -639,7 +716,10 @@ class StaReportRepository:
             ).fetchall()
 
         groups = [self._row_to_level2_group(version_id, row) for row in rows]
-        return Level2Data(version, block_options, view_options, block_key, mode, view_id, groups)
+        return Level2Data(
+            version, block_options, view_options, path_group_options,
+            block_key, mode, view_id, path_group, groups,
+        )
 
     def get_level3_data(
         self,
@@ -1065,11 +1145,13 @@ class StaReportRepository:
         gid: int,
     ) -> Level2Group:
         with self.connect() as conn:
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(level2_groups)")}
+            path_group_sql = "g.path_group" if "path_group" in columns else "NULL"
             row = conn.execute(
-                """
+                f"""
                 SELECT g.view_id, v.view_name, g.block_id, b.block_key,
                        g.mode, g.gid, g.launch_clock, g.capture_clock,
-                       g.wns, g.tns, g.cnt, g.max_skew
+                       g.wns, g.tns, g.cnt, g.max_skew, {path_group_sql} AS path_group
                   FROM level2_groups g
                   JOIN view_info v ON g.view_id = v.view_id
                   JOIN block_mapping b ON g.block_id = b.block_id
@@ -1135,15 +1217,32 @@ class StaReportRepository:
             ).fetchall()
         return [(str(row["block_key"]).upper(), str(row["block_key"]).lower()) for row in rows]
 
+    @staticmethod
+    def _mode_presence_sql(conn: sqlite3.Connection) -> str:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(level1_summary)")}
+        if {"setup_path_count", "hold_path_count"} <= columns:
+            return "l.setup_path_count > 0 AS setup_present, l.hold_path_count > 0 AS hold_present"
+        # Legacy DBs have no presence counts. Read only existence, never infer
+        # mode from violation count: a MET path is still a valid WNS candidate.
+        return ", ".join(
+            f"EXISTS (SELECT 1 FROM timing_path p WHERE p.version_id=l.version_id "
+            f"AND p.view_id=l.view_id AND p.block_id=l.block_id AND p.mode='{mode}') AS {mode}_present"
+            for mode in ("setup", "hold")
+        )
+
     def _get_block_summary(self, version_id: int) -> Dict[str, Dict[str, float]]:
         with self.connect() as conn:
+            presence = self._mode_presence_sql(conn)
+            source = "level1_totals" if conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='view' AND name='level1_totals'"
+            ).fetchone() else "level1_summary"
             rows = conn.execute(
-                """
+                f"""
                 SELECT b.block_key,
                        l.setup_wns, l.hold_wns,
                        l.setup_tns, l.hold_tns,
-                       l.setup_cnt, l.hold_cnt
-                  FROM level1_summary l
+                       l.setup_cnt, l.hold_cnt, {presence}
+                  FROM {source} l
                   JOIN block_mapping b ON l.block_id = b.block_id
                  WHERE l.version_id = ?
                 """,
@@ -1155,6 +1254,8 @@ class StaReportRepository:
             key = str(row["block_key"]).lower()
             item = {
                 "setup_wns": float(row["setup_wns"] or 0.0),
+                "setup_present": bool(row["setup_present"]),
+                "hold_present": bool(row["hold_present"]),
                 "hold_wns": float(row["hold_wns"] or 0.0),
                 "setup_tns": float(row["setup_tns"] or 0.0),
                 "hold_tns": float(row["hold_tns"] or 0.0),
@@ -1164,8 +1265,13 @@ class StaReportRepository:
             if key not in summary:
                 summary[key] = item
                 continue
-            summary[key]["setup_wns"] = min(summary[key]["setup_wns"], item["setup_wns"])
-            summary[key]["hold_wns"] = min(summary[key]["hold_wns"], item["hold_wns"])
+            for mode in ("setup", "hold"):
+                if item[f"{mode}_present"]:
+                    summary[key][f"{mode}_wns"] = (
+                        min(summary[key][f"{mode}_wns"], item[f"{mode}_wns"])
+                        if summary[key][f"{mode}_present"] else item[f"{mode}_wns"]
+                    )
+                summary[key][f"{mode}_present"] |= item[f"{mode}_present"]
             summary[key]["setup_tns"] += item["setup_tns"]
             summary[key]["hold_tns"] += item["hold_tns"]
             summary[key]["setup_cnt"] += item["setup_cnt"]
@@ -1177,13 +1283,17 @@ class StaReportRepository:
         version_id: int,
     ) -> Dict[int, Dict[str, Dict[str, float]]]:
         with self.connect() as conn:
+            presence = self._mode_presence_sql(conn)
+            source = "level1_totals" if conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='view' AND name='level1_totals'"
+            ).fetchone() else "level1_summary"
             rows = conn.execute(
-                """
+                f"""
                 SELECT l.view_id, b.block_key,
                        l.setup_wns, l.hold_wns,
                        l.setup_tns, l.hold_tns,
-                       l.setup_cnt, l.hold_cnt
-                  FROM level1_summary l
+                       l.setup_cnt, l.hold_cnt, {presence}
+                  FROM {source} l
                   JOIN block_mapping b ON l.block_id = b.block_id
                  WHERE l.version_id = ?
                 """,
@@ -1196,6 +1306,8 @@ class StaReportRepository:
             block_key = str(row["block_key"]).lower()
             per_view.setdefault(view_id, {})[block_key] = {
                 "setup_wns": float(row["setup_wns"] or 0.0),
+                "setup_present": bool(row["setup_present"]),
+                "hold_present": bool(row["hold_present"]),
                 "hold_wns": float(row["hold_wns"] or 0.0),
                 "setup_tns": float(row["setup_tns"] or 0.0),
                 "hold_tns": float(row["hold_tns"] or 0.0),
@@ -1226,8 +1338,8 @@ class StaReportRepository:
         if not summary:
             return dict(ZERO_METRICS)
         return {
-            "setup_wns": min(item["setup_wns"] for item in summary.values()),
-            "hold_wns": min(item["hold_wns"] for item in summary.values()),
+            "setup_wns": min((item["setup_wns"] for item in summary.values() if item.get("setup_present", True)), default=0.0),
+            "hold_wns": min((item["hold_wns"] for item in summary.values() if item.get("hold_present", True)), default=0.0),
             "setup_tns": sum(item["setup_tns"] for item in summary.values()),
             "hold_tns": sum(item["hold_tns"] for item in summary.values()),
             "setup_cnt": sum(item["setup_cnt"] for item in summary.values()),
@@ -1345,6 +1457,7 @@ class StaReportRepository:
             tns=float(row["tns"] or 0.0),
             cnt=int(row["cnt"] or 0),
             max_skew=float(row["max_skew"] or 0.0),
+            path_group=row["path_group"],
         )
 
     def _row_to_level3_path(self, row: sqlite3.Row) -> Level3Path:

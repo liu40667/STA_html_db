@@ -34,6 +34,7 @@
 - STA 原始資料：`timing_path`、`timing_path_detail`、`critical_path_finder`。
 - DRV 原始資料：`data_transition`、`clock_transition`、`capacitance`、`min_pulse`、`noise`、`noise_detail`、`double_switch_si`。
 - STA 聚合與路由：`level0_summary`、`level1_summary`、`level2_groups`、`level3_paths`、`gid_pid_mapping`。
+- 首頁衍生資料：`home_all_summary`、`home_summary_ready`；2026-12-01 首頁變更已在原始資料清除入口失效這兩張表的指定 version 資料，其他集中清除計畫仍維持原狀。
 - DRV 聚合：`drv_level0_summary`、`drv_level1_summary`。
 
 部分表可透過外鍵 cascade 清除，但需驗證結果，不要求每張表都額外執行 DELETE。

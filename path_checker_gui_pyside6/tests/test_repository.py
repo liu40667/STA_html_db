@@ -33,6 +33,8 @@ def build_test_db() -> Path:
             view_name TEXT NOT NULL
         );
         CREATE TABLE level1_summary (
+            setup_path_count INTEGER NOT NULL DEFAULT 0,
+            hold_path_count INTEGER NOT NULL DEFAULT 0,
             version_id INTEGER NOT NULL,
             view_id INTEGER NOT NULL,
             block_id INTEGER NOT NULL,
@@ -48,6 +50,7 @@ def build_test_db() -> Path:
             view_id INTEGER NOT NULL,
             block_id INTEGER NOT NULL,
             mode TEXT NOT NULL,
+            path_group TEXT NOT NULL DEFAULT '',
             gid INTEGER NOT NULL,
             launch_clock TEXT NOT NULL,
             capture_clock TEXT NOT NULL,
@@ -218,12 +221,13 @@ def build_test_db() -> Path:
             (2, 2, 3, 0.0, 0.0, 0.0, 0.0, 0, 0),
         ],
     )
+    conn.execute("UPDATE level1_summary SET setup_path_count=setup_cnt, hold_path_count=hold_cnt")
     conn.execute(
         """
         INSERT INTO level2_groups(
-            version_id, view_id, block_id, mode, gid, launch_clock, capture_clock,
+            version_id, view_id, block_id, mode, path_group, gid, launch_clock, capture_clock,
             wns, tns, cnt, max_skew
-        ) VALUES(1, 1, 2, 'setup', 1, 'clk_a', 'clk_b', -0.5, -1.0, 2, 0.0)
+        ) VALUES(1, 1, 2, 'setup', 'in2reg', 1, 'clk_a', 'clk_b', -0.5, -1.0, 2, 0.0)
         """
     )
     conn.execute(

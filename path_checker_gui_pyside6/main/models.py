@@ -38,6 +38,17 @@ class HomeTimingRow:
 
 
 @dataclass(frozen=True)
+class HomePathGroupMetric:
+    view_id: int
+    view_name: str
+    mode: str
+    path_group: str
+    wns: float
+    tns: float
+    cnt: int
+
+
+@dataclass(frozen=True)
 class HomeDrvRow:
     version: VersionInfo
     counts: Dict[str, int]
@@ -142,6 +153,7 @@ class Level2Group:
     tns: float
     cnt: int
     max_skew: float
+    path_group: Optional[str] = None
 
     @property
     def gid_label(self) -> str:
@@ -153,9 +165,11 @@ class Level2Data:
     version: VersionInfo
     block_options: List[BlockInfo]
     view_options: List[ViewInfo]
+    path_group_options: List[str]
     selected_block_key: str
     selected_mode: str
     selected_view_id: Optional[int]
+    selected_path_group: Optional[str]
     rows: List[Level2Group]
 
 

@@ -38,8 +38,14 @@ SET gid = NULL,
     pid = NULL
 WHERE (:version_id IS NULL OR version_id = :version_id);
 
+-- HOME_AGGREGATION_BEGIN
+DELETE FROM home_all_summary WHERE (:version_id IS NULL OR version_id = :version_id);
+DELETE FROM home_summary_ready WHERE (:version_id IS NULL OR version_id = :version_id);
 -- 2) Build Level1 summary from timing_path.
 INSERT INTO level1_summary (
+    path_group,
+    setup_path_count,
+    hold_path_count,
     version_id,
     view_id,
     block_id,
@@ -51,6 +57,9 @@ INSERT INTO level1_summary (
     hold_cnt
 )
 SELECT
+    tp.path_group,
+    SUM(CASE WHEN tp.mode = 'setup' THEN 1 ELSE 0 END),
+    SUM(CASE WHEN tp.mode = 'hold' THEN 1 ELSE 0 END),
     tp.version_id,
     tp.view_id,
     tp.block_id,
@@ -62,7 +71,7 @@ SELECT
     COALESCE(SUM(CASE WHEN tp.mode = 'hold'  AND tp.status = 'VIOLATED' THEN 1 ELSE 0 END), 0) AS hold_cnt
 FROM timing_path tp
 WHERE (:version_id IS NULL OR tp.version_id = :version_id)
-GROUP BY tp.version_id, tp.view_id, tp.block_id;
+GROUP BY tp.version_id, tp.view_id, tp.block_id, tp.path_group;
 
 -- 3) Build Level0 summary from Level1 summary.
 INSERT INTO level0_summary (
@@ -74,11 +83,24 @@ INSERT INTO level0_summary (
 SELECT
     l1.version_id,
     l1.block_id,
-    COALESCE(MIN(l1.setup_wns), 0.0) AS setup_wns,
-    COALESCE(MIN(l1.hold_wns), 0.0) AS hold_wns
+    COALESCE(MIN(CASE WHEN l1.setup_path_count > 0 THEN l1.setup_wns END), 0.0) AS setup_wns,
+    COALESCE(MIN(CASE WHEN l1.hold_path_count > 0 THEN l1.hold_wns END), 0.0) AS hold_wns
 FROM level1_summary l1
 WHERE (:version_id IS NULL OR l1.version_id = :version_id)
 GROUP BY l1.version_id, l1.block_id;
+
+INSERT INTO home_all_summary
+SELECT version_id, view_id, path_group,
+       SUM(setup_path_count), SUM(hold_path_count),
+       MIN(CASE WHEN setup_path_count > 0 THEN setup_wns END),
+       MIN(CASE WHEN hold_path_count > 0 THEN hold_wns END),
+       SUM(setup_tns), SUM(hold_tns), SUM(setup_cnt), SUM(hold_cnt)
+FROM level1_summary
+WHERE (:version_id IS NULL OR version_id = :version_id)
+GROUP BY version_id, view_id, path_group;
+INSERT INTO home_summary_ready
+SELECT version_id FROM basic_info WHERE (:version_id IS NULL OR version_id = :version_id);
+-- HOME_AGGREGATION_END
 
 -- 3.1) Build DRV Level1 summary from transition tables.
 WITH drv_base_combos AS (
@@ -289,106 +311,38 @@ WHERE (:version_id IS NULL OR d1.version_id = :version_id)
 GROUP BY d1.version_id, d1.block_id;
 
 -- 4) Build Level2 groups (assign GID per version/view/mode).
-WITH ranked_skews AS (
-    SELECT
-        version_id,
-        view_id,
-        block_id,
-        mode,
-        launch_clock_id,
-        capture_clock_id,
-        clock_skew,
-        ROW_NUMBER() OVER (
-            PARTITION BY version_id, view_id, block_id, mode, launch_clock_id, capture_clock_id
-            ORDER BY ABS(clock_skew) DESC, clock_skew DESC
-        ) as rank
+-- Aggregate numeric clock IDs before resolving names. One raw GROUP BY also
+-- computes max skew; no per-path window sort is needed for this statistic.
+WITH groups_base AS (
+    SELECT version_id, view_id, block_id, mode, path_group,
+           launch_clock_id, capture_clock_id,
+           MIN(slack) AS wns,
+           SUM(CASE WHEN status = 'VIOLATED' THEN slack ELSE 0.0 END) AS tns,
+           SUM(CASE WHEN status = 'VIOLATED' THEN 1 ELSE 0 END) AS cnt,
+           CASE WHEN ABS(MIN(clock_skew)) > ABS(MAX(clock_skew))
+                THEN MIN(clock_skew) ELSE MAX(clock_skew) END AS max_skew
     FROM timing_path
     WHERE (:version_id IS NULL OR version_id = :version_id)
-),
-max_skews AS (
-    SELECT
-        r.version_id,
-        r.view_id,
-        r.block_id,
-        r.mode,
-        sp_lc.value AS launch_clock,
-        sp_cc.value AS capture_clock,
-        r.clock_skew AS max_skew
-    FROM ranked_skews r
-    LEFT JOIN string_pool sp_lc ON r.launch_clock_id = sp_lc.id
-    LEFT JOIN string_pool sp_cc ON r.capture_clock_id = sp_cc.id
-    WHERE r.rank = 1
-),
-groups_base AS (
-    SELECT
-        tp.version_id,
-        tp.view_id,
-        tp.block_id,
-        tp.mode,
-        sp_lc.value AS launch_clock,
-        sp_cc.value AS capture_clock,
-        MIN(tp.slack) AS wns,
-        SUM(CASE WHEN tp.status = 'VIOLATED' THEN tp.slack ELSE 0.0 END) AS tns,
-        SUM(CASE WHEN tp.status = 'VIOLATED' THEN 1 ELSE 0 END) AS cnt
-    FROM timing_path tp
-    LEFT JOIN string_pool sp_lc ON tp.launch_clock_id = sp_lc.id
-    LEFT JOIN string_pool sp_cc ON tp.capture_clock_id = sp_cc.id
-    WHERE (:version_id IS NULL OR tp.version_id = :version_id)
-    GROUP BY
-        tp.version_id,
-        tp.view_id,
-        tp.block_id,
-        tp.mode,
-        sp_lc.value,
-        sp_cc.value
-),
-groups_with_skew AS (
-    SELECT
-        gb.*,
-        COALESCE(ms.max_skew, 0.0) AS max_skew
-    FROM groups_base gb
-    LEFT JOIN max_skews ms
-      ON ms.version_id = gb.version_id
-     AND ms.view_id = gb.view_id
-     AND ms.block_id = gb.block_id
-     AND ms.mode = gb.mode
-     AND ms.launch_clock = gb.launch_clock
-     AND ms.capture_clock = gb.capture_clock
-),
-groups_ranked AS (
-    SELECT
-        gws.*,
-        ROW_NUMBER() OVER (
-            PARTITION BY gws.version_id, gws.view_id, gws.mode
-            ORDER BY gws.wns, gws.block_id, gws.launch_clock, gws.capture_clock
-        ) AS gid
-    FROM groups_with_skew gws
+    GROUP BY version_id, view_id, mode, block_id, path_group,
+             launch_clock_id, capture_clock_id
+), groups_named AS (
+    SELECT g.*, lc.value AS launch_clock, cc.value AS capture_clock
+    FROM groups_base g
+    LEFT JOIN string_pool lc ON lc.id = g.launch_clock_id
+    LEFT JOIN string_pool cc ON cc.id = g.capture_clock_id
+), groups_ranked AS (
+    SELECT g.*, ROW_NUMBER() OVER (
+        PARTITION BY version_id, view_id, mode
+        ORDER BY wns, block_id, path_group, launch_clock, capture_clock
+    ) AS gid
+    FROM groups_named g
 )
 INSERT INTO level2_groups (
-    version_id,
-    view_id,
-    block_id,
-    mode,
-    gid,
-    launch_clock,
-    capture_clock,
-    wns,
-    tns,
-    cnt,
-    max_skew
+    version_id, view_id, block_id, mode, path_group, gid,
+    launch_clock, capture_clock, wns, tns, cnt, max_skew
 )
-SELECT
-    version_id,
-    view_id,
-    block_id,
-    mode,
-    gid,
-    launch_clock,
-    capture_clock,
-    wns,
-    tns,
-    cnt,
-    max_skew
+SELECT version_id, view_id, block_id, mode, path_group, gid,
+       launch_clock, capture_clock, wns, tns, cnt, COALESCE(max_skew, 0.0)
 FROM groups_ranked;
 
 -- 5) Rank path rows by group and materialize a reusable temp set.
@@ -428,6 +382,7 @@ JOIN level2_groups l2
  AND l2.view_id = tp.view_id
  AND l2.block_id = tp.block_id
  AND l2.mode = tp.mode
+ AND l2.path_group = tp.path_group
  AND l2.launch_clock = sp_lc.value
  AND l2.capture_clock = sp_cc.value
 WHERE (:version_id IS NULL OR tp.version_id = :version_id);
