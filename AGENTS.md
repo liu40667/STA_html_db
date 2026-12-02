@@ -38,6 +38,18 @@
 5. 全部合併完成後建立後置索引，再 refresh 聚合表及 GID／PID mapping。
 6. GUI 透過 repository 讀取 DB；設定 `generate_html=true` 時另外產生 HTML。
 
+### Floorplan 匯入範圍（2026-12-02）
+
+- `FPShapeParser.insert_db()` 以本次資料中的 `(design_name, version_name)` 為替換單位：先刪除該組舊 shapes，再寫入新資料；匯入 B 不刪除同 design 的 A，也不影響其他 design。
+- 空資料不清除既有 dataset；重跑同組資料不累積重複 shapes。既有 schema 相容與重複資料整理流程保留。
+- `test_fp_shape_import.py` 使用暫存 DB 驗證跨版本保留、重跑替換、空資料及寫入失敗 rollback。GUI 佈局仍由使用者手動選擇。
+
+### Merge string cache 一致性（2026-12-02）
+
+- 主 writer 的共用 string cache 僅保存已提交的字串 ID；merge 新增的字串先存於該次操作的 `pending_strings`，供 worker-local ID 轉換使用，僅在主 DB commit 成功後更新共用 cache。
+- SQL 或 commit 失敗並 rollback 時，不發布新增 ID，避免後續 merge 誤用已回滾、可能重新分配的 ID。既有失敗暫存 DB 保留、成功後清理與 ack 流程維持不變。
+- `test_merge_string_cache.py` 使用暫存 DB 驗證 SQL 故障、commit 故障、ID 重用及重試後的 clock／明細字串對應；未代表百萬級或 NFS 驗證。
+
 主要資料關係：`basic_info` 表示版本，`view_info` 表示版本內的 view，`block_mapping` 管理 block，`parser_files` 記錄來源；`timing_path`、`timing_path_detail`、`critical_path_finder` 保存 timing 資料；DRV 使用各類型資料表。`string_pool` 共用重複字串。`level0_summary`、`level1_summary`、`level2_groups`、`level3_paths`、`gid_pid_mapping` 與 DRV summary 是衍生查詢資料。
 
 ### 首頁 timing 明細（2026-12-01）

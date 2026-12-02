@@ -289,23 +289,7 @@ class FPShapeParser:
 
             if rows:
                 unique_pairs = sorted({(row[0], row[1]) for row in rows})
-                configured_versions_by_design: Dict[str, List[str]] = {}
-                for design_name, version_name in unique_pairs:
-                    configured_versions_by_design.setdefault(design_name, []).append(
-                        version_name
-                    )
-
-                for design_name, version_names in configured_versions_by_design.items():
-                    placeholders = ", ".join("?" for _ in version_names)
-                    cursor.execute(
-                        f"""
-                        DELETE FROM fp_shape
-                         WHERE design_name = ?
-                           AND version_name NOT IN ({placeholders})
-                        """,
-                        [design_name, *version_names],
-                    )
-
+                # Replace only imported datasets; retain other versions/designs.
                 cursor.executemany(
                     "DELETE FROM fp_shape WHERE design_name = ? AND version_name = ?",
                     unique_pairs,
