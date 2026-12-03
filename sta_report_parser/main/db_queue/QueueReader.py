@@ -286,8 +286,21 @@ def merge_temp_db(main_conn, temp_db_path, view_id, string_cache):
                 t.actual_bump_height, t.required_bump_height, t.double_switch_slack
             FROM temp_db.double_switch_si t
         """)
+
+        # 13. Merge rejected timing paths.  These rows have no timing_path/GID/PID
+        # relationship, so they are copied as independent diagnostics records.
+        cursor.execute("""
+            INSERT INTO skip_error (
+                version_id, view_id, block_id, mode, source_file, path_number,
+                path_group, start_point, end_point, raw_timing_path
+            )
+            SELECT
+                version_id, view_id, block_id, mode, source_file, path_number,
+                path_group, start_point, end_point, raw_timing_path
+            FROM temp_db.skip_error
+        """)
         
-        # 13. Merge timing_path (順序追加，免隨機 `SELECT` 掃描)
+        # 14. Merge timing_path (順序追加，免隨機 `SELECT` 掃描)
         t_tp_start = time.perf_counter()
         cursor.execute("""
             INSERT INTO timing_path (
