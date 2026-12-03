@@ -1,6 +1,7 @@
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .base import AnimatedButton, BaseReportView, USER_ROLE
+from .level4_view import AutoFitRawTimingTextEdit
 
 
 class SkipErrorView(BaseReportView):
@@ -46,5 +47,9 @@ class SkipErrorView(BaseReportView):
                              ("End Point", row.end_point), ("Source File", row.source_file)):
             info.addRow(label, QtWidgets.QLabel(value))
         self.root_layout.addLayout(info)
-        raw = QtWidgets.QPlainTextEdit(row.raw_timing_path); raw.setReadOnly(True); raw.setLineWrapMode(QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap)
+        # Reuse Level4's raw-path viewer so skipped paths have identical
+        # scrolling, no-wrap, and width-fitting behavior.
+        raw = AutoFitRawTimingTextEdit(self)
+        raw.setObjectName("level4RawTimingPath")
+        raw.setPlainText(row.raw_timing_path)
         self.root_layout.addWidget(raw, 1)
