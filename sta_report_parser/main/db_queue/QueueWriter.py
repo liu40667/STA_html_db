@@ -9,6 +9,9 @@ class QueueWriter:
     def insert_timing_paths_bulk(self, paths):
         self.write_queue.put({"action": "insert_timing_paths_bulk", "args": (paths,)})
 
+    def insert_skip_errors_bulk(self, rows):
+        self.write_queue.put({"action": "insert_skip_errors_bulk", "args": (rows,)})
+
     def insert_clock_transition_bulk(self, batch):
         self.write_queue.put({"action": "insert_clock_transition_bulk", "args": (batch,)})
 

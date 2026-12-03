@@ -226,6 +226,21 @@ class Level4Data:
 
 
 @dataclass(frozen=True)
+class SkipError:
+    skip_error_id: int
+    version: VersionInfo
+    view_name: str
+    block_key: str
+    mode: str
+    source_file: str
+    path_number: int
+    path_group: str
+    start_point: str
+    end_point: str
+    raw_timing_path: str
+
+
+@dataclass(frozen=True)
 class FPShapeDataset:
     design_name: str
     version_name: str

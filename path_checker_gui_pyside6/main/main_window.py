@@ -14,6 +14,7 @@ from .views.level1_view import Level1View
 from .views.level2_view import Level2View
 from .views.level3_view import ANYWHERE_BREAK, ExpandableTextCell, Level3View
 from .views.level4_view import Level4View
+from .views.skip_error_view import SkipErrorView
 from .views.MainUI import MainUIView
 from .views.base import AnimatedButton
 
@@ -208,6 +209,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 int(params["gid"]),
                 int(params["pid"]),
             )
+        if name == "skip_error":
+            return SkipErrorView(self.repository, params.get("skip_error_id"))
         if name == "mainui":
             return self._create_mainui_view(params)
         raise ValueError(f"Unknown route: {name}")

@@ -29,6 +29,7 @@ from .models import (
     Level3Data,
     Level3Path,
     Level4Data,
+    SkipError,
     MetricValue,
     TimingPathCell,
     VersionInfo,
@@ -463,6 +464,35 @@ class StaReportRepository:
         if row is None:
             raise ValueError(f"Unknown version_id: {version_id}")
         return VersionInfo(int(row["version_id"]), str(row["version_name"]))
+
+    def get_skip_errors(self, page=1, rows_per_page=1000):
+        page = max(1, int(page or 1)); rows_per_page = max(1, int(rows_per_page or 1000))
+        with self.connect() as conn:
+            total = conn.execute("SELECT COUNT(*) FROM skip_error").fetchone()[0]
+            rows = conn.execute("""SELECT s.*, b.version_name, v.view_name, bm.block_key
+                FROM skip_error s JOIN basic_info b ON b.version_id=s.version_id
+                JOIN view_info v ON v.view_id=s.view_id
+                LEFT JOIN block_mapping bm ON bm.block_id=s.block_id
+                ORDER BY s.skip_error_id LIMIT ? OFFSET ?""",
+                (rows_per_page, (page-1)*rows_per_page)).fetchall()
+        return [self._row_to_skip_error(row) for row in rows], int(total)
+
+    def get_skip_error(self, skip_error_id: int) -> SkipError:
+        with self.connect() as conn:
+            row = conn.execute("""SELECT s.*, b.version_name, v.view_name, bm.block_key
+                FROM skip_error s JOIN basic_info b ON b.version_id=s.version_id
+                JOIN view_info v ON v.view_id=s.view_id
+                LEFT JOIN block_mapping bm ON bm.block_id=s.block_id
+                WHERE s.skip_error_id=?""", (int(skip_error_id),)).fetchone()
+        if not row: raise KeyError(f"skip_error {skip_error_id} not found")
+        return self._row_to_skip_error(row)
+
+    @staticmethod
+    def _row_to_skip_error(row):
+        return SkipError(int(row["skip_error_id"]), VersionInfo(int(row["version_id"]), str(row["version_name"])),
+            str(row["view_name"]), str(row["block_key"] or "top"), str(row["mode"]),
+            str(row["source_file"]), int(row["path_number"]), str(row["path_group"]),
+            str(row["start_point"]), str(row["end_point"]), str(row["raw_timing_path"]))
 
     def get_block_options(self, version_id: int) -> List[BlockInfo]:
         with self.connect() as conn:
