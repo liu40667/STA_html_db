@@ -40,15 +40,11 @@ class SkipErrorView(BaseReportView):
         if payload: self.navigate_requested.emit("skip_error", payload)
 
     def _build_detail(self, row):
-        self.add_section_title(f"Path Number {row.path_number}")
-        info = QtWidgets.QFormLayout()
-        for label, value in (("Version", row.version.version_name), ("View", row.view_name), ("Block", row.block_key),
-                             ("Mode", row.mode), ("Path Group", row.path_group), ("Start Point", row.start_point),
-                             ("End Point", row.end_point), ("Source File", row.source_file)):
-            info.addRow(label, QtWidgets.QLabel(value))
-        self.root_layout.addLayout(info)
-        # Reuse Level4's raw-path viewer so skipped paths have identical
-        # scrolling, no-wrap, and width-fitting behavior.
+        # Keep Level4's page geometry and interaction model.  A skipped path
+        # has no GID/PID or critical-path metadata, so its detail page contains
+        # only the raw timing path.
+        self.add_header("Timing Path Level4", f"Skipped path number {row.path_number}")
+        self.add_section_title("Raw Timing Path")
         raw = AutoFitRawTimingTextEdit(self)
         raw.setObjectName("level4RawTimingPath")
         raw.setPlainText(row.raw_timing_path)
