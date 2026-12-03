@@ -258,6 +258,22 @@ CREATE TABLE IF NOT EXISTS timing_path_detail (
     location         TEXT NOT NULL DEFAULT ''
 );
 
+-- Paths rejected by validation are retained for inspection without entering timing_path.
+CREATE TABLE IF NOT EXISTS skip_error (
+    skip_error_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    version_id      INTEGER NOT NULL REFERENCES basic_info(version_id) ON DELETE CASCADE,
+    view_id         INTEGER NOT NULL REFERENCES view_info(view_id) ON DELETE CASCADE,
+    block_id        INTEGER REFERENCES block_mapping(block_id) ON DELETE CASCADE,
+    mode            TEXT NOT NULL DEFAULT '',
+    source_file     TEXT NOT NULL DEFAULT '',
+    path_number     INTEGER NOT NULL,
+    path_group      TEXT NOT NULL DEFAULT '',
+    start_point     TEXT NOT NULL DEFAULT '',
+    end_point       TEXT NOT NULL DEFAULT '',
+    raw_timing_path TEXT NOT NULL DEFAULT '',
+    create_date     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- CREATE INDEX IF NOT EXISTS idx_timing_path_detail_timing_path
 --     ON timing_path_detail (timing_path_id, data_type);
 
@@ -418,6 +434,9 @@ CREATE INDEX IF NOT EXISTS idx_block_mapping_version_key
 
 CREATE INDEX IF NOT EXISTS idx_parser_files_route
     ON parser_files (version_id, view_id, mode);
+
+CREATE INDEX IF NOT EXISTS idx_skip_error_route
+    ON skip_error (version_id, view_id, block_id, mode, path_number);
 
 CREATE INDEX IF NOT EXISTS idx_fp_shape_design_item
     ON fp_shape (design_name, item);

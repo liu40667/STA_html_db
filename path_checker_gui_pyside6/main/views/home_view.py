@@ -15,6 +15,10 @@ class HomeView(BaseReportView):
             "STA Summary Home",
             "Timing report and DRV violations from the selected database.",
         )
+        skip_button = AnimatedButton("Skip Path")
+        skip_button.setObjectName("homeSkipPath")
+        skip_button.clicked.connect(lambda: self.navigate_requested.emit("skip_error", {}))
+        self.root_layout.addWidget(skip_button, 0, QtCore.Qt.AlignmentFlag.AlignRight)
         self._build_timing_table()
         self._build_drv_table()
 

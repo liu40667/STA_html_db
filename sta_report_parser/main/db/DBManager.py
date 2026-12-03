@@ -1437,6 +1437,7 @@ class DBManager:
         cursor.execute("DELETE FROM home_summary_ready WHERE version_id = ?", (version_id,))
         cursor.execute("DELETE FROM home_all_summary WHERE version_id = ?", (version_id,))
         cursor.execute("DELETE FROM parser_files WHERE version_id = ?", (version_id,))
+        cursor.execute("DELETE FROM skip_error WHERE version_id = ?", (version_id,))
         cursor.execute("DELETE FROM timing_path WHERE version_id = ?", (version_id,))
         cursor.execute("DELETE FROM data_transition WHERE version_id = ?", (version_id,))
         cursor.execute("DELETE FROM clock_transition WHERE version_id = ?", (version_id,))
@@ -1444,6 +1445,24 @@ class DBManager:
         cursor.execute("DELETE FROM min_pulse WHERE version_id = ?", (version_id,))
         cursor.execute("DELETE FROM noise WHERE version_id = ?", (version_id,))
         cursor.execute("DELETE FROM double_switch_si WHERE version_id = ?", (version_id,))
+        self.conn.commit()
+
+    def insert_skip_errors_bulk(self, rows: list):
+        """Store rejected paths separately from the validated timing-path facts."""
+        if not rows:
+            return
+        self.conn.executemany(
+            """INSERT INTO skip_error
+               (version_id, view_id, block_id, mode, source_file, path_number,
+                path_group, start_point, end_point, raw_timing_path)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            [(
+                row.get("version_id"), row.get("view_id"), row.get("block_id"),
+                row.get("mode", ""), row.get("source_file", ""), int(row.get("path_number", 0)),
+                row.get("path_group", ""), row.get("start_point", ""), row.get("end_point", ""),
+                row.get("raw_timing_path", ""),
+            ) for row in rows],
+        )
         self.conn.commit()
 
     def get_block_id_map(self, version_id: int) -> dict:

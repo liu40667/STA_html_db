@@ -150,7 +150,7 @@ class Tempus_STAParser(STA_BaseParser):
         self.clock_info = clock_info_for_timing_report(file_path) if mode == "hold" else {}
         batch = []
         count = 0
-        for raw in self.iter_paths(file_path):
+        for path_number, raw in enumerate(self.iter_paths(file_path), 1):
             source_token = REPORT_SOURCE.set(str(file_path))
             view_token = REPORT_VIEW.set(str(view_id))
             try:
@@ -159,7 +159,29 @@ class Tempus_STAParser(STA_BaseParser):
                 batch.append(self.run_process(raw, mode, version_id, view_id,
                                               block_id_map.get(block, block_id_map.get("top"))))
             except Exception as exc:
-                raise ValueError(f"{file_path}: {raw.splitlines()[0]}: {exc}") from exc
+                start_match = re.search(r"^Beginpoint:\s+(\S+)", raw, re.M)
+                end_match = re.search(r"^Endpoint:\s+(\S+)", raw, re.M)
+                try:
+                    parsed = self.parse_path(critical_path_finder.build_display_text(raw), mode)
+                    path_group = parsed.path_group or ""
+                    missing_fields = "; ".join(
+                        f"{issue.field}: {issue.message}" for issue in parsed.validation_issues
+                    )
+                except Exception:
+                    path_group = ""
+                    missing_fields = str(exc)
+                db_manager.insert_skip_errors_bulk([{
+                    "version_id": version_id, "view_id": view_id,
+                    "block_id": block_id_map.get(block, block_id_map.get("top")),
+                    "mode": mode, "source_file": str(file_path),
+                    "path_number": path_number, "path_group": path_group,
+                    "start_point": start_match.group(1) if start_match else "",
+                    "end_point": end_match.group(1) if end_match else "",
+                    "raw_timing_path": raw,
+                }])
+                logging.error("[STA_PATH_SKIPPED] file=%s path_number=%s mode=%s %s",
+                              file_path, path_number, mode, exc)
+                continue
             finally:
                 REPORT_SOURCE.reset(source_token)
                 REPORT_VIEW.reset(view_token)

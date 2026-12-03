@@ -323,6 +323,7 @@ class PrimeTime_STAParser(STA_BaseParser):
             indexed_results = [_parse_path_worker_task_sequential(task, self) for task in tasks]
         indexed_results.sort(key=lambda item: item[0])
         valid_records = []
+        skipped_records = []
         blocking_codes = {"missing", "non_finite"}
         required_numeric_fields = {
             "launch_latency", "capture_latency", "data_latency", "clock_skew",
@@ -350,11 +351,25 @@ class PrimeTime_STAParser(STA_BaseParser):
                     record.get("end_point", ""),
                     missing_fields,
                 )
+                skipped_records.append({
+                    "version_id": record.get("version_id"),
+                    "view_id": record.get("view_id"),
+                    "block_id": record.get("block_id"),
+                    "mode": record.get("mode", ""),
+                    "source_file": source_file,
+                    "path_number": path_index + 1,
+                    "path_group": record.get("path_group", ""),
+                    "start_point": record.get("start_point", ""),
+                    "end_point": record.get("end_point", ""),
+                    "raw_timing_path": record.get("raw_timing_path", ""),
+                })
                 continue
             valid_records.append(record)
 
         if valid_records:
             db_manager.insert_timing_paths_bulk(valid_records)
+        if skipped_records:
+            db_manager.insert_skip_errors_bulk(skipped_records)
 
     def to_db_record(
         self,
