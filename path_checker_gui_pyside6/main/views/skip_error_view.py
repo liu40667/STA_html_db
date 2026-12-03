@@ -40,16 +40,25 @@ class SkipErrorView(BaseReportView):
         if payload: self.navigate_requested.emit("skip_error", payload)
 
     def _build_detail(self, row):
-        self.add_section_title(f"Path Number {row.path_number}")
-        info = QtWidgets.QFormLayout()
-        for label, value in (("Version", row.version.version_name), ("View", row.view_name), ("Block", row.block_key),
-                             ("Mode", row.mode), ("Path Group", row.path_group), ("Start Point", row.start_point),
-                             ("End Point", row.end_point), ("Source File", row.source_file)):
-            info.addRow(label, QtWidgets.QLabel(value))
-        self.root_layout.addLayout(info)
-        # Reuse Level4's raw-path viewer so skipped paths have identical
-        # scrolling, no-wrap, and width-fitting behavior.
+        # Keep Level4's page geometry and interaction model.  A skipped path
+        # has no GID/PID or critical-path metadata, so its detail page contains
+        # only the raw timing path.
+        self.add_header("Timing Path Level4", f"Skipped path number {row.path_number}")
+        raw_header = QtWidgets.QHBoxLayout()
+        raw_header.addWidget(QtWidgets.QLabel("Raw Timing Path"))
+        raw_header.addStretch(1)
+        raw_header.addWidget(QtWidgets.QLabel("Font Size"))
+        font_size = QtWidgets.QDoubleSpinBox(self)
+        font_size.setObjectName("skipPathFontSize")
+        font_size.setRange(10.0, 33.0)
+        font_size.setSingleStep(0.5)
+        font_size.setDecimals(1)
+        font_size.setValue(11.0)
+        font_size.setSuffix(" pt")
+        raw_header.addWidget(font_size)
+        self.root_layout.addLayout(raw_header)
         raw = AutoFitRawTimingTextEdit(self)
         raw.setObjectName("level4RawTimingPath")
         raw.setPlainText(row.raw_timing_path)
+        font_size.valueChanged.connect(raw.set_font_size)
         self.root_layout.addWidget(raw, 1)

@@ -26,6 +26,7 @@ class AutoFitRawTimingTextEdit(QtWidgets.QTextEdit):
         self._raw_base_font = QtGui.QFont(base_font)
         self._raw_max_point_size = self._RAW_MAX_POINT_SIZE
         self._raw_min_point_size = self._RAW_MIN_POINT_SIZE
+        self._manual_point_size = None
         self._horizontal_scroll_remainder = 0.0
         self.setFont(self._raw_base_font)
 
@@ -81,6 +82,12 @@ class AutoFitRawTimingTextEdit(QtWidgets.QTextEdit):
         if not text:
             return
 
+        if self._manual_point_size is not None:
+            fitted_font = QtGui.QFont(self._raw_base_font)
+            fitted_font.setPointSizeF(float(self._manual_point_size))
+            self.setFont(fitted_font)
+            return
+
         available_width = max(20, self.viewport().width() - 8)
         point_size = self._raw_max_point_size
         while point_size > self._raw_min_point_size:
@@ -95,6 +102,14 @@ class AutoFitRawTimingTextEdit(QtWidgets.QTextEdit):
         fitted_font.setPointSizeF(point_size)
         if abs(self.font().pointSizeF() - fitted_font.pointSizeF()) > 0.01:
             self.setFont(fitted_font)
+
+    def set_font_size(self, point_size: float) -> None:
+        """Set an explicit raw-path font size, bypassing width auto-fit."""
+        size = max(self._raw_min_point_size, min(self._RAW_MAX_POINT_SIZE * 3, float(point_size)))
+        self._manual_point_size = size
+        fitted_font = QtGui.QFont(self._raw_base_font)
+        fitted_font.setPointSizeF(size)
+        self.setFont(fitted_font)
 
     def _widest_line_width(self, text: str, point_size: float) -> float:
         test_font = QtGui.QFont(self._raw_base_font)
