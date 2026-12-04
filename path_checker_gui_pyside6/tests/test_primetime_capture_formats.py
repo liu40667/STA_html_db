@@ -142,3 +142,14 @@ class CaptureFormatsTests(unittest.TestCase):
             section.insert(0, {'point': 'macro/CLK', 'cell_type': 'MACRO', 'path': ''})
             with self.assertLogs(level='WARNING'):
                 self.assertIsNone(getter(c))
+
+    def test_pin_startpoint_uses_exact_pin_and_slash_boundary(self):
+        rows = [
+            {'point': 'u/checkpin10', 'cell_type': 'CELL', 'path': '9'},
+            {'point': 'u/checkpin1/CP', 'cell_type': 'CELL', 'path': '8'},
+            {'point': 'u/checkpin1', 'cell_type': 'CELL', 'path': '7'},
+        ]
+        self.assertEqual(
+            self.parser._instance_rows(rows, 'u/checkpin1'),
+            [rows[1], rows[2]],
+        )

@@ -87,11 +87,19 @@ class PrimeTime_STAParser(STA_BaseParser):
 
     def _instance_rows(self, rows, instance):
         expected = self._instance(instance)
-        return [
-            row for row in rows
-            if self.legacy._timing_detail_row_matches_instance(row, expected)
-            and str(row.get("cell_type", "")).lower() != "net"
-        ]
+        matched = []
+        for row in rows:
+            if str(row.get("cell_type", "")).lower() == "net":
+                continue
+            point = str(row.get("point", "")).strip()
+            if point == expected:
+                matched.append(row)
+                continue
+            # For a header naming a cell instance, accept its direct pins.
+            # The slash boundary prevents checkpin1 from matching checkpin10.
+            if point.startswith(expected + "/") and "/" not in point[len(expected) + 1:]:
+                matched.append(row)
+        return matched
 
     def _startpoint_pin(self, context, startpoint):
         rows = self._instance_rows(context.arrival_section, startpoint)
