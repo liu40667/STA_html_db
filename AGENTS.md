@@ -147,3 +147,15 @@ QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s path_checker_gui_pysid
 4. 報告實際測試結果與未驗證環境，明確區分「程式已實作」「測試已通過」「正式規模已驗證」。
 
 尚待使用者補充、僅在相關需求時確認：Linux／Python／SQLite 版本、NFS 版本與掛載設定、CPU／RAM、本地 scratch 可用空間、單次版本／view／報告規模、是否多主機共用同一 DB、GUI 是否在解析時讀取、可接受的耗時與中斷恢復策略。不要因這些資訊尚缺而阻擋不相關開發。
+
+### PrimeTime clock latency 起訖點（2026-12-04）
+
+- 起點搜尋共用單次掃描：先記住第一個非 net 的 cell instance/pin，遇到第一個 `(in)` 優先返回；整段沒有 `(in)` 才返回備選 pin。排除 clock 等說明行，不按數值有效性更換起點。這也涵蓋內部 macro PCLKOUT 起源，無須知道 cell 是否 FF。
+
+- 僅修改 PrimeTime；正式群組名稱為 `in2reg`、`reg2reg`、`reg2out`、`in2out`，完整比對，不接受口語縮寫或前綴別名。
+- Launch：in2reg／in2out 為 0；其他使用第一個 data arrival time 之前的第一個 `(in)` 作為起點，Startpoint instance 第一個非 net pin 作為終點，取 end Path − start Path。保留既有依報告順序選 pin 的限制，沒有用 library 驗證 clock pin 功能。
+- Capture：第一個 data arrival time 之後的 required 段，第一個 `(in)` 為起點；register 類型用 Endpoint instance 第一個非 net pin，reg2out／in2out 用參考 clock 的最後一個 `(out)`（可能不同於 data endpoint）。在 CRPR、uncertainty、external delay、library check、data required time 之前截斷。
+- 沒有展開邊界時，compact clock network delay 優先讀 Incr；只有 Path 時扣 source latency 行（支援 `clock source latency` 與 `clock <name> (source latency)`），沒有該行時扣 clock edge。不能把非零 source 延遲混入 network delay。
+- 完全沒有 capture 邊界與 network delay 時，依使用者決策回傳 0；這是容錯政策，並非證明實際延遲為零。有部分邊界、缺數值或無效 network delay 時 canonical parser 保留 None／validation。Legacy delay 介面維持缺值回傳 0 的既有相容行為，共用 canonical 算法。
+- 展開路徑不再依賴 source latency 行；起點改為 input port，若其累積 Path 不同於原 source latency 行，latency／skew 會改變。原 DB 不自動回填，需重新解析。Data latency、arrival／required、slack、finder 未修改。
+- `test_primetime_capture_formats.py` 覆蓋四種群組、setup／hold、source 格式與缺省、port/source 值不同、capture 缺省零、compact 非零 network delay 與部分邊界缺值。完整 server report、百萬級與 NFS 效能尚未驗證。

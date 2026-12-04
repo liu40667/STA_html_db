@@ -127,17 +127,35 @@ class PrimeTime_STAParser(STA_BaseParser):
     def get_capture_clock(self, context):
         return self._parsed(context).get("capture_clock")
 
+    @staticmethod
+    def _clock_start_row(rows):
+        """Prefer the first input port; retain the first pin in the same pass.
+
+        Select rows independently of numeric validity: a missing value on the
+        chosen row must not silently move the clock boundary to a later pin.
+        """
+        first_pin = None
+        for row in rows:
+            point = str(row.get("point", "")).strip()
+            cell_type = str(row.get("cell_type", "")).strip().lower()
+            if point.lower().startswith(("clock ", "data ", "input external delay",
+                                         "output external delay", "library ")):
+                continue
+            if cell_type == "in":
+                return row
+            if first_pin is None and cell_type and cell_type not in ("net", "out"):
+                instance, separator, pin = point.rpartition("/")
+                if separator and instance and pin and not any(c.isspace() for c in point):
+                    first_pin = row
+        return first_pin
+
     def get_launch_latency(self, context):
         group = str(context.path_group or "").strip().lower()
         startpoint = self._parsed(context)["startpoint"]
-        if group.startswith("in2reg") or re.search(r"\(\s*input\s+port\b", startpoint, re.I):
+        if group in ("in2reg", "in2out"):
             return 0.0
 
-        root = next(
-            (self._path_value(row) for row in context.arrival_section
-             if str(row.get("point", "")).lower().startswith("clock source latency")),
-            None,
-        )
+        root = self._path_value(self._clock_start_row(context.arrival_section))
         rows = self._instance_rows(context.arrival_section, startpoint)
         boundary = self._path_value(rows[0]) if rows else None
         if root is None or boundary is None:
@@ -146,20 +164,58 @@ class PrimeTime_STAParser(STA_BaseParser):
         return boundary - root
 
     def get_capture_latency(self, context):
+        # Same network-latency definition for every group. Register endpoints
+        # use their first capture pin; output endpoints use the reference clock
+        # terminal, which need not have the data endpoint's name.
+        clock_rows = []
+        for row in context.required_section:
+            point = str(row.get("point", "")).lower()
+            if point.startswith(("clock reconvergence", "clock uncertainty",
+                                 "output external delay", "library ",
+                                 "data required time")):
+                break
+            clock_rows.append(row)
+        root_row = self._clock_start_row(clock_rows)
         group = str(context.path_group or "").strip().lower()
-        if group.startswith("reg2out") or group.startswith("in2out"):
-            return 0.0
-        root = next(
-            (self._path_value(row) for row in context.required_section
-             if str(row.get("point", "")).lower().startswith("clock source latency")),
-            None,
-        )
-        rows = self._instance_rows(context.required_section, self._parsed(context)["endpoint"])
-        boundary = self._path_value(rows[0]) if rows else None
-        if root is None or boundary is None:
-            logging.warning("get_capture_latency: missing capture boundary Path")
-            return None
-        return boundary - root
+        rows = self._instance_rows(clock_rows, self._parsed(context)["endpoint"])
+        if group in ("reg2out", "in2out"):
+            terminals = [r for r in clock_rows
+                         if str(r.get("cell_type", "")).strip().lower() == "out"]
+            boundary_row = terminals[-1] if terminals else None
+        else:
+            boundary_row = rows[0] if rows else None
+        if root_row is not None or boundary_row is not None:
+            root = self._path_value(root_row)
+            boundary = self._path_value(boundary_row)
+            if root is None or boundary is None:
+                logging.warning("get_capture_latency: missing capture boundary Path")
+                return None
+            return boundary - root
+
+        # Compact reports explicitly state network delay. Prefer its increment;
+        # if only Path is available, subtract its source/edge baseline.
+        network = next((r for r in clock_rows if str(r.get("point", "")).lower()
+                        .startswith("clock network delay")), None)
+        if network is not None:
+            if str(network.get("incr", "")).strip():
+                value = self._path_value({"path": network["incr"]})
+            else:
+                baseline = next((r for r in clock_rows
+                                 if self.legacy._is_source_latency_row(r)), None)
+                if baseline is None:
+                    baseline = next((r for r in clock_rows
+                                     if str(r.get("point", "")).lower().startswith("clock ")
+                                     and str(r.get("cell_type", "")).lower()
+                                     in ("rise edge", "fall edge")), None)
+                end = self._path_value(network)
+                start = self._path_value(baseline)
+                value = end - start if end is not None and start is not None else None
+            if value is None:
+                logging.warning("get_capture_latency: missing network delay value")
+            return value
+        # User-selected policy: no reported capture path/network delay is zero.
+        # A partial or malformed reported path above remains a missing value.
+        return 0.0
 
     def get_data_latency(self, context):
         rows = self._instance_rows(context.arrival_section, self._parsed(context)["startpoint"])

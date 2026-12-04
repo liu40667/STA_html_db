@@ -94,7 +94,7 @@ class PrimeTimeLatencyTests(unittest.TestCase):
             result = self.parser.parse_path(self.raw.replace(line, damaged))
         self.assertEqual(result['launch_latency'], 0.0)
         self.assertAlmostEqual(result['data_latency'], 0.6281)
-        self.assertTrue(any('missing Path' in message for message in logs.output))
+        self.assertTrue(any('missing launch boundary Path' in message for message in logs.output))
 
     def test_missing_startpoint_output_path_does_not_fall_back_to_input(self):
         header = self.parser._path_header_info(self.raw)
@@ -125,6 +125,7 @@ class PrimeTimeLatencyTests(unittest.TestCase):
             self._point_row('data arrival time', 3.0000),
             self._point_row('clock clk (rise edge)', 1.0000),
             self._point_row('clock source latency', 1.5000),
+            self._point_row('clk (in)', 1.5000),
             self._point_row('u_capture/CK (DFF)', 2.2500),
             self._point_row('u_capture/D (DFF)', 9.0000),
             self._point_row('data required time', 2.2000),

@@ -307,140 +307,21 @@ class STAParser(BaseParser):
         return pin if pin else end_instance
 
     def get_launch_delay(self, raw_text: str, path_group: str) -> float:
-        group = self._normalize_group(path_group)
-        # A top-level input port has no launch sequential cell and therefore no
-        # source-to-FF launch clock path. Its input delay belongs to the data
-        # arrival path and launch latency is intentionally zero.
-        if group.startswith("in2reg") or self._is_input_port_startpoint(raw_text):
-            return 0.0
-
-        lines = raw_text.splitlines()
-        header_info = self._path_header_info(raw_text)
-        arrival_idx = len(lines)
-        for idx, line in enumerate(lines):
-            if line.strip().lower().startswith("data arrival time"):
-                arrival_idx = idx
-                break
-
-        # 1) 抓 launch 這段的 clock source latency path (在 data arrival 前)
-        launch_source_latency = None
-        for idx in range(0, arrival_idx):
-            stripped_line = lines[idx].strip().lower()
-            if not stripped_line.startswith("clock source latency"):
-                continue
-            value = self._extract_path_value_from_point_line(lines[idx], header_info)
-            if value is not None:
-                launch_source_latency = float(value)
-                break
-
-        if launch_source_latency is None:
-            logging.warning("get_launch_delay: missing launch root Path")
-            return 0.0
-
-        # 2) 抓 startpoint instance 對應第一行 path (在 data arrival 前)
-        startpoint_instance = self._get_startpoint_instance(raw_text)
-        if not startpoint_instance:
-            return 0.0
-
-        startpoint_path = None
-        for idx in range(0, arrival_idx):
-            stripped_line = lines[idx].strip()
-            if not self._is_instance_pin_line(stripped_line, startpoint_instance):
-                continue
-            _, cell_type = self._split_point_and_cell_type(
-                self._extract_point_name_from_line(stripped_line)
-            )
-            if cell_type.lower() == "net":
-                continue
-
-            path_value = self._extract_path_value_from_point_line(lines[idx], header_info)
-            # The first pin is the latency boundary. Missing EN/CP must not
-            # silently shift the boundary to Q.
-            startpoint_path = float(path_value) if path_value is not None else None
-            break
-
-        if startpoint_path is None:
-            logging.warning("get_launch_delay: missing Path for %s", startpoint_instance)
-            return 0.0
-
-        # 3) launch_delay = startpoint_path - launch_source_latency
-        return float(startpoint_path) - float(launch_source_latency)
+        from .PrimeTime_STAParser import PrimeTime_STAParser
+        parser = PrimeTime_STAParser()
+        context = parser.build_context(raw_text, "setup")
+        context.path_group = path_group
+        value = parser.get_launch_latency(context)
+        return value if value is not None else 0.0
 
     def get_capture_delay(self, raw_text: str, path_group: str, file_type: str) -> float:
-        group = self._normalize_group(path_group)
-
-        # setup/hold 共用規則 1: reg2out 直接為 0
-        if group.startswith("reg2out"):
-            return 0.0
-
-        # setup/hold 共用規則 2:
-        # data arrival time 後先抓週期起點(cycle_path)定位，再抓 clock source latency path 與 endpoint path
-        # capture_delay = endpoint_path - clock_source_latency_path
-        endpoint_instance = self._get_endpoint_instance(raw_text)
-        if not endpoint_instance:
-            return 0.0
-
-        lines = raw_text.splitlines()
-        header_info = self._path_header_info(raw_text)
-        arrival_idx = -1
-        for idx, line in enumerate(lines):
-            if line.strip().lower().startswith("data arrival time"):
-                arrival_idx = idx
-                break
-
-        if arrival_idx < 0:
-            return 0.0
-
-        cycle_path = None
-        cycle_idx = -1
-        for idx in range(arrival_idx + 1, len(lines)):
-            stripped_line = lines[idx].strip()
-            if not stripped_line or stripped_line.startswith("-"):
-                continue
-            value = self._extract_path_value_from_point_line(lines[idx], header_info)
-            if value is not None:
-                cycle_path = value
-                cycle_idx = idx
-                break
-
-        if cycle_path is None:
-            logging.warning("get_capture_delay: missing capture cycle Path")
-            return 0.0
-
-        capture_source_latency = None
-        for idx in range(cycle_idx + 1, len(lines)):
-            stripped_line = lines[idx].strip().lower()
-            if not stripped_line.startswith("clock source latency"):
-                continue
-            value = self._extract_path_value_from_point_line(lines[idx], header_info)
-            if value is not None:
-                capture_source_latency = float(value)
-                break
-
-        if capture_source_latency is None:
-            logging.warning("get_capture_delay: missing capture root Path")
-            return 0.0
-
-        endpoint_prefix = f"{endpoint_instance}/"
-        endpoint_path = None
-        for idx in range(cycle_idx + 1, len(lines)):
-            stripped_line = lines[idx].strip()
-            if not stripped_line.startswith(endpoint_prefix):
-                continue
-            value = self._extract_path_value_from_point_line(lines[idx], header_info)
-            # The first endpoint row in the required section is the capture
-            # clock-input boundary. Do not silently move to another pin.
-            endpoint_path = float(value) if value is not None else None
-            break
-
-        if endpoint_path is None:
-            logging.warning(
-                "get_capture_delay: missing capture endpoint Path for %s",
-                endpoint_instance,
-            )
-            return 0.0
-
-        return float(endpoint_path) - float(capture_source_latency)
+        # Keep the legacy entry point aligned with the canonical PrimeTime rule.
+        from .PrimeTime_STAParser import PrimeTime_STAParser
+        parser = PrimeTime_STAParser()
+        context = parser.build_context(raw_text, file_type)
+        context.path_group = path_group
+        value = parser.get_capture_latency(context)
+        return value if value is not None else 0.0
 
     def get_clock_skew(self, raw_text: str, path_group: str, file_type: str) -> float:
         launch_delay = self.get_launch_delay(raw_text, path_group)
@@ -659,6 +540,13 @@ class STAParser(BaseParser):
             "spans": spans,
             "first_col_start": int(first_col_start) if first_col_start is not None else None,
         }
+
+    @staticmethod
+    def _is_source_latency_row(row):
+        point = str(row.get("point", "")).strip().lower()
+        return (point == "clock source latency" or
+                (point.startswith("clock ") and
+                 str(row.get("cell_type", "")).strip().lower() == "source latency"))
 
     @staticmethod
     def _split_point_and_cell_type(point_text: str):

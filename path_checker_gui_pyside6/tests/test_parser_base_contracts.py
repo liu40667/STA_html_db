@@ -195,12 +195,12 @@ class ParserBaseContractTest(unittest.TestCase):
         result = PrimeTime_STAParser().parse_path(raw, "setup")
 
         self.assertIsNone(result.launch_latency)
-        self.assertIsNone(result.capture_latency)
+        self.assertEqual(result.capture_latency, 0.0)
         self.assertIsNone(result.data_latency)
         self.assertIsNone(result.clock_skew)
         missing = {(issue.field, issue.code) for issue in result.validation_issues}
         self.assertIn(("launch_latency", "missing"), missing)
-        self.assertIn(("capture_latency", "missing"), missing)
+        self.assertNotIn(("capture_latency", "missing"), missing)
         self.assertIn(("data_latency", "missing"), missing)
         self.assertIn(("clock_skew", "missing"), missing)
 
